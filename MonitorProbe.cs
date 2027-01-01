@@ -15,9 +15,15 @@ public class MonitorProbe
     [DllImport("dxva2.dll")] static extern bool SetVCPFeature(IntPtr h, byte code, uint value);
     public record ScreenInfo(string Model, uint Current, uint[] Sources)
     {
-        public override string ToString() => Model + "  /  " + Label(Current);
+        public override string ToString() => Model + "  ·  Active input: " + Label(Current);
     }
     public static string Label(uint n) => n switch { 15 => "DisplayPort 1", 16 => "DisplayPort 2", 17 => "HDMI 1", 18 => "HDMI 2", _ => $"Source {n:X2}" };
+    internal static uint[] Inputs(string caps)
+    {
+        var raw = Regex.Match(caps, @"(?i)\b60\s*\(([a-f0-9\s]+)\)").Groups[1].Value;
+        uint[] ids = Regex.Matches(raw, @"(?i)\b[a-f0-9]{2}\b").Select(x => Convert.ToUInt32(x.Value, 16)).Distinct().ToArray();
+        return ids;
+    }
     public static List<ScreenInfo> Scan(string? target = null, uint? expected = null, uint? next = null)
     {
         var result = new List<ScreenInfo>();
@@ -38,8 +44,7 @@ public class MonitorProbe
                     if (!CapabilitiesRequestAndCapabilitiesReply(p.handle, s, size)) continue;
                     string caps = s.ToString();
                     string model = Regex.Match(caps, @"(?i)model\(([^)]+)\)").Groups[1].Value.Trim();
-                    var raw = Regex.Match(caps, @"(?i)60\s*\(([a-f0-9\s]+)\)").Groups[1].Value;
-                    uint[] ids = Regex.Matches(raw, @"(?i)[a-f0-9]{2}").Select(x => Convert.ToUInt32(x.Value, 16)).Distinct().ToArray();
+                    var ids = Inputs(caps);
                     if (model.Length == 0 || ids.Length < 2 || !ids.Contains(v)) continue;
                     result.Add(new(model, v, ids)); handles.Add(p.handle);
                 }

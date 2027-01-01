@@ -5,6 +5,9 @@ class Checks
     public static async Task Run()
     {
         void Assert(bool b) { if (!b) throw new Exception("check failed"); }
+        var caps = "vcp(02 60(0F 11 12 13) 62)";
+        Assert(MonitorProbe.Inputs(caps).SequenceEqual(new uint[] { 15, 17, 18, 19 }));
+        Assert(MonitorProbe.Inputs("vcp(02 62)").Length == 0);
         var lan = new Lan(IPAddress.Parse("192.168.1.1"), IPAddress.Parse("255.255.255.0"));
         Assert(lan.Allows(IPAddress.Parse("192.168.1.2")) && !lan.Allows(IPAddress.Parse("192.168.2.2")) && !lan.Allows(IPAddress.Loopback));
         using var one = Link.Identity(); using var two = Link.Identity();

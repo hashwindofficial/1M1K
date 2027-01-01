@@ -10,11 +10,12 @@ Choose the controlling PC and the receiving PC during pairing. Installation orde
 
 Use two Windows 11 x64 PCs on the same trusted private IPv4 subnet. Connect their video outputs to different inputs of one DDC/CI display. Enable DDC/CI in its menu. Verify the physical input button works before testing. Do not expose the listener to the Internet.
 
-1. Open the app on both PCs. Choose Controller on the PC with your keyboard and mouse, Receiver on the other.
-2. Pick each local network adapter. Enter the opposite PC’s address and session fingerprint on each. Verify fingerprints directly on the two screens before granting control. They change on relaunch.
-3. On Controller, pick the uniquely named shared display and the input cabled to Receiver. The current source is the return source. Avoid duplicate monitor models.
-4. Click Allow once on Receiver, then Connect on Controller within 90 seconds. The receiver listens on the chosen local address on TCP port 38762 for one connection. If blocked, check private network firewall permissions. Never allow untrusted peers.
-5. Press Alt+X to switch. Keep the controller window focused. Alt+X or Escape returns and ends the session. Loss of focus or connection also ends sharing. To reconnect repeat step 4.
+1. Open 1M1K on both PCs. Select Main PC where your mouse and keyboard are connected and Alt PC on the other. Either machine can be installed first.
+2. Choose the shared monitor. While viewing the local PC on it, click Assign active input to this PC. DDC reports the visible port, not the cable owner. Confirm the port against the cable. Save setup locally. Alt may leave the Main port blank.
+3. On Main, select both Main and Alt inputs. Check the Alt port against the value saved on Alt. The ports must differ. Rescan while viewing Main before connecting. The monitor role is independent of the Windows primary display. Setup does not switch the monitor.
+4. Pick the local network adapter. On each PC enter the opposite address and fingerprint. Verify directly on both screens. Fingerprints change on relaunch.
+5. Click Allow once on Alt, then Connect on Main within 90 seconds. Alt listens on the selected local address on TCP port 38762 for one connection. Do not approve untrusted peers.
+6. Press Alt+X to switch. Keep the Main window focused. Alt+X or Escape returns and ends the session. Loss of focus or connection also ends sharing. To reconnect repeat step 5.
 
 ## Limits
 
