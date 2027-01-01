@@ -2,7 +2,7 @@
 
 One Mouse, One Keyboard.
 
-### Setup in 0.4.0
+### Setup in 0.4.1
 
 Confirm the device name before saving. It defaults to the Windows computer name and is visible during local discovery. Rename changes the app alias only. Select the shared screen on each PC. On Alt, confirm the actual input socket. Main can choose **From Alt PC** to learn that port after approval. A paired session compares model names and HDMI or DisplayPort types. Identical models and multiple sockets need manual confirmation. The active input can belong to either PC.
 
@@ -55,7 +55,7 @@ The repository allowlist intentionally excludes builds, traces, keys, settings a
 
 First pairing allows five minutes to compare the codes. Only accept on Alt when both codes match. If the countdown expires, reconnect from Main for a fresh code.
 
-Download [Setup for Windows 11 x64](https://github.com/hashwindofficial/1M1K/releases/download/v0.4.0-preview/1M1K-Setup-win-x64.exe) on both PCs, or use the standalone executable from [Releases](https://github.com/hashwindofficial/1M1K/releases). Both builds are unsigned previews. The installer includes the runtime and pairing guide. To rebuild, place Setup.iss and README.md beside the published OneMouse.exe and compile Setup.iss with Inno Setup 6.
+Download [Setup for Windows 11 x64](https://github.com/hashwindofficial/1M1K/releases/download/v0.4.1-preview/1M1K-Setup-win-x64.exe) on both PCs, or use the standalone executable from [Releases](https://github.com/hashwindofficial/1M1K/releases). Both builds are unsigned previews. The installer includes the runtime and pairing guide. To rebuild, place Setup.iss and README.md beside the published OneMouse.exe and compile Setup.iss with Inno Setup 6.
 
 Use Update on either PC to check GitHub for new releases, including previews. After confirmation the app checks the installer against the GitHub SHA-256 digest before starting setup. No background checks run.
 

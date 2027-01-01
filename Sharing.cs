@@ -135,7 +135,7 @@ sealed class MonoToggle : CheckBox
         g.FillEllipse(Checked ? Brushes.Black : Brushes.WhiteSmoke, Checked ? 16 : 2, y + 2, 12, 12);
         g.ResetTransform();
         var r = ClientRectangle; r.X = (int)(39 * k); r.Width -= r.X;
-        TextRenderer.DrawText(g, Text, Font, r, Enabled ? ForeColor : Color.Gray, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, Text, Font, r, Enabled ? Color.WhiteSmoke : Color.Silver, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, r, ForeColor, BackColor);
     }
 }

@@ -5,6 +5,33 @@ using System.Text.Json;
 using System.Drawing;
 using System.Security.Cryptography.X509Certificates;
 
+sealed class TrayRenderer : ToolStripProfessionalRenderer
+{
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+    {
+        using var fill = new SolidBrush(e.Item.Selected ? Color.FromArgb(68, 68, 68) : Color.FromArgb(36, 36, 36));
+        e.Graphics.FillRectangle(fill, new Rectangle(Point.Empty, e.Item.Size));
+    }
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+    {
+        e.TextColor = Color.WhiteSmoke;
+        base.OnRenderItemText(e);
+    }
+}
+
+// Avoid the system disabled-text brush on dark panels.
+sealed class DarkLabel : Label
+{
+    public DarkLabel() { ForeColor = Color.WhiteSmoke; UseMnemonic = false; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (Enabled) { base.OnPaint(e); return; }
+        var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+        flags |= TextAlign == ContentAlignment.BottomLeft ? TextFormatFlags.Bottom : TextFormatFlags.VerticalCenter;
+        TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Color.Silver, flags);
+    }
+}
+
 sealed class ActionButton : Button
 {
     bool hover, pressed;
@@ -23,14 +50,14 @@ sealed class ActionButton : Button
         g.FillRoundedRectangle(fill, rect, radius);
         using var edge = new Pen(Focused && ShowFocusCues ? Color.White : Color.FromArgb(38, Color.White), 1);
         g.DrawRoundedRectangle(edge, rect, radius);
-        TextRenderer.DrawText(g, Text.Replace("&&", "&"), Font, ClientRectangle, Enabled ? ForeColor : Color.DarkGray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, Text.Replace("&&", "&"), Font, ClientRectangle, !Enabled ? Color.Silver : fill.Color.GetBrightness() > .55f ? Color.Black : Color.WhiteSmoke, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }
 }
 static class Updates
 {
     const string Repo = "hashwindofficial/1M1K";
     const string Asset = "1M1K-Setup-win-x64.exe";
-    public static readonly Version Current = new("0.4.0");
+    public static readonly Version Current = new("0.4.1");
     public static async Task<(Version Version, string Url, string Digest)> Latest(HttpClient client)
     {
         client.DefaultRequestHeaders.UserAgent.ParseAdd("1M1K/" + Current);
@@ -112,11 +139,11 @@ partial class MainWindow : Form
     readonly ActionButton edit = new(), forget = new(), find = new();
     readonly MonoToggle nativeAlt = new() { Text = "Shared display only  /  native + max Hz" };
     readonly MonoToggle startup = new() { Text = "↗  Open C2K OneBridge at sign-in", Height = 32 };
-    readonly Label digits = new() { TextAlign = ContentAlignment.MiddleCenter, BackColor = Slate, ForeColor = Ink, Font = new Font("Consolas", 30, FontStyle.Bold) };
+    readonly DarkLabel digits = new() { TextAlign = ContentAlignment.MiddleCenter, BackColor = Slate, ForeColor = Ink, Font = new Font("Consolas", 30, FontStyle.Bold) };
     readonly MatrixHeading headline = new();
     readonly FlowLayoutPanel actionsPanel = new() { WrapContents = false };
     readonly DeviceStrip devices = new();
-    readonly Label summary = new(), intro = new();
+    readonly DarkLabel summary = new(), intro = new();
     readonly FlowLayoutPanel configPage = Stack(), pairPage = Stack();
     static FlowLayoutPanel Stack() => new() { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty };
     record Peer(string Name, string Id);
@@ -127,7 +154,7 @@ partial class MainWindow : Form
     static readonly Color Ink = Color.FromArgb(248, 248, 248), Night = Color.FromArgb(10, 10, 10), Slate = Color.FromArgb(36, 36, 36);
 
     readonly ActionButton start = new() { Text = "Connect" }, stop = new() { Text = "Stop" }, scan = new() { Text = "Scan displays" };
-    readonly Label status = new() { AutoSize = false, Height = 84, ForeColor = Color.FromArgb(205, 205, 205) };
+    readonly DarkLabel status = new() { AutoSize = false, Height = 84, ForeColor = Color.FromArgb(205, 205, 205) };
     readonly X509Certificate2 identity = Pairing.LocalIdentity();
     readonly Input router = new();
     readonly FlowLayoutPanel fields = new() { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
@@ -144,10 +171,10 @@ partial class MainWindow : Form
         box.DrawItem += (_, e) =>
         {
             bool highlighted = e.State.HasFlag(DrawItemState.Selected) && !e.State.HasFlag(DrawItemState.ComboBoxEdit);
-            using var bg = new SolidBrush(highlighted ? Ink : Slate);
+            using var bg = new SolidBrush(highlighted ? Color.FromArgb(70, 70, 70) : Slate);
             e.Graphics.FillRectangle(bg, e.Bounds);
             if (e.Index < 0 || e.Index >= box.Items.Count) return;
-            TextRenderer.DrawText(e.Graphics, box.GetItemText(box.Items[e.Index]), box.Font, Rectangle.Inflate(e.Bounds, -8, 0), highlighted ? Night : Color.WhiteSmoke, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(e.Graphics, box.GetItemText(box.Items[e.Index]), box.Font, Rectangle.Inflate(e.Bounds, -8, 0), Color.White, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         };
         return box;
     }
@@ -218,7 +245,7 @@ partial class MainWindow : Form
         }
         void Caption(Control panel, string text, Control control)
         {
-            Row(panel, new Label { Text = text, Font = new Font("Consolas", 10), ForeColor = Color.FromArgb(184, 184, 184), TextAlign = ContentAlignment.BottomLeft }, 19);
+            Row(panel, new DarkLabel { Text = text, Font = new Font("Consolas", 10), ForeColor = Color.FromArgb(210, 210, 210), TextAlign = ContentAlignment.BottomLeft }, 19);
             control.BackColor = Slate; control.ForeColor = Color.White;
             if (control is ComboBox combo) combo.FlatStyle = FlatStyle.Flat;
             control.Font = new Font("Consolas", 11); if (control == nickname)
@@ -240,7 +267,7 @@ partial class MainWindow : Form
         }
         var banner = new Panel { BackColor = Night };
         var mark = new MatrixHeading { Text = "C2K OneBridge", Bounds = new Rectangle(0, 5, 194, 37) };
-        var version = new Label { Text = "v" + Updates.Current, ForeColor = Color.Silver, Bounds = new Rectangle(205, 13, 65, 23) };
+        var version = new DarkLabel { Text = "v" + Updates.Current, ForeColor = Color.Silver, Bounds = new Rectangle(205, 13, 65, 23) };
         banner.Controls.AddRange([mark, version]);
         Point? drag = null;
         foreach (Control c in new Control[] { banner, mark, version })
@@ -262,7 +289,7 @@ partial class MainWindow : Form
         }
         update.Click += async (_, _) => await UpdateApp();
         headline.Font = new Font("Consolas", 18); Row(fields, headline, 36);
-        summary.ForeColor = Color.FromArgb(184, 184, 184); Row(fields, summary, 26);
+        summary.ForeColor = Color.FromArgb(210, 210, 210); Row(fields, summary, 26);
         Row(fields, devices, 148);
         status.Padding = new Padding(0, 4, 0, 0);
         status.BackColor = Night; status.Font = new Font("Consolas", 9);
@@ -282,14 +309,14 @@ partial class MainWindow : Form
         var rename = new ActionButton { Bounds = new Rectangle(339, 9, 92, 35) }; Style(rename, "Rename");
         nickname.TextChanged += (_, _) => pcName.Text = nickname.Text;
         rename.Click += (_, _) => { nickname.Visible = !nickname.Visible; pcName.Visible = !nickname.Visible; rename.Text = nickname.Visible ? "Done" : "Rename"; if (nickname.Visible) { nickname.Focus(); nickname.SelectAll(); } };
-        pc.Controls.AddRange([pcName, nickname, rename, new Label { Text = $"Windows {Environment.OSVersion.Version.Build}  /  {Environment.ProcessorCount} logical CPUs", ForeColor = Color.Silver, Bounds = new Rectangle(57, 33, 278, 20) }]);
+        pc.Controls.AddRange([pcName, nickname, rename, new DarkLabel { Text = $"Windows {Environment.OSVersion.Version.Build}  /  {Environment.ProcessorCount} logical CPUs", ForeColor = Color.Silver, Bounds = new Rectangle(57, 33, 278, 20) }]);
         Caption(configPage, "This PC", role);
         role.Items.AddRange(["Main PC  /  send input", "Alt PC  /  receive input"]);
         var sharing = new FlowLayoutPanel { WrapContents = false };
         Row(configPage, sharing, 32);
-        sharing.Controls.Add(new Label { Text = "Keyboard + mouse", Width = 163, Height = 30, TextAlign = ContentAlignment.MiddleLeft });
+        sharing.Controls.Add(new DarkLabel { Text = "Keyboard + mouse", Width = 163, Height = 30, TextAlign = ContentAlignment.MiddleLeft });
         copyText.Width = 244; copyText.Height = 30; sharing.Controls.Add(copyText);
-        Row(configPage, new Label { Text = "Sync Main text on switch, then new copies both ways.", Font = new Font("Consolas", 9), ForeColor = Color.Silver }, 19);
+        Row(configPage, new DarkLabel { Text = "Sync Main text on switch, then new copies both ways.", Font = new Font("Consolas", 9), ForeColor = Color.Silver }, 19);
         Caption(configPage, "Shared display", monitor);
         var cables = new FlowLayoutPanel { WrapContents = false };
         Row(configPage, cables, 69, 436);
@@ -372,7 +399,7 @@ partial class MainWindow : Form
             paused = false; await Connect();
         };
         stop.Click += (_, _) => { paused = receiver && !active && request == null; End(); };
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { BackColor = Slate, ForeColor = Ink, ShowImageMargin = false, Renderer = new TrayRenderer() };
         menu.Items.Add("Open C2K OneBridge", null, (_, _) => Reveal());
         menu.Items.Add("About C2K OneBridge", null, (_, _) => MessageBox.Show($"C2K OneBridge {Updates.Current} Preview\nCS2Kitchen", "About C2K OneBridge"));
         menu.Items.Add("Exit", null, (_, _) => Close());
@@ -490,7 +517,10 @@ partial class MainWindow : Form
         }
         configPage.Visible = editing; pairPage.Visible = !editing;
         nativeAlt.Visible = receiver;
-        configPage.Enabled = idle;
+        // Keep labels and the rename field readable while a rescan is running.
+        foreach (Control field in new Control[] { role, monitor, mainPort, source, copyText, nativeAlt, startup, scan, save })
+            field.Enabled = idle;
+        nickname.ReadOnly = !idle;
         headline.Text = editing ? "Device setup" : active ? "Alt in control" : digits.Text.Length > 0 ? (receiver ? "Do the codes match?" : "Approve on Alt PC") : receiver ? "Alt PC" : "Main PC";
         summary.Text = editing ? "Choose the screen that switches between PCs." : $"{setup?.Name}   /   {setup?.Model}   /   {MonitorProbe.Label(receiver ? setup!.Alt!.Value : setup!.Main!.Value)}";
         intro.Text = trusted != null ? "Paired with " + trusted.Name : receiver ? (session == null ? "Discovery stopped" : "Visible to nearby Main PCs") : "Nearby Alt PCs";
