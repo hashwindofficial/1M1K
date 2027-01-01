@@ -50,6 +50,9 @@ class Checks
             var pending = a.Confirm(true, timeout.Token);
             if (!known) { await Task.Delay(delayMs, timeout.Token); Assert(!pending.IsCompleted); }
             await Task.WhenAll(pending, b.Confirm(true, timeout.Token));
+            Assert(a.SupportsSetup && b.SupportsSetup);
+            var configs = await Task.WhenAll(a.Exchange(new(new() { { "TEST", 15 } }, true, "TEST", 15), timeout.Token), b.Exchange(new(new() { { "TEST", 17 } }, false, "TEST", 17), timeout.Token));
+            Assert(!configs[0].Text && configs[1].Text && configs[0].Displays["TEST"] == 17);
             if (!known)
             {
                 var inbox = System.Threading.Channels.Channel.CreateUnbounded<byte[]>();
@@ -64,6 +67,12 @@ class Checks
                 var writer = a.Pump(_ => throw new Exception(), timeout.Token);
                 foreach (var expected in new[] { Input.Packet(2, 3, -4), Input.Packet(3, 0, 0), Input.Packet(2, -2, 2), Input.Packet(3, 0, 1) })
                     Assert((await inbox.Reader.ReadAsync(timeout.Token)).SequenceEqual(expected));
+                var frame = new TextFrame();
+                string sample = new string('a', 8100) + " Δ";
+                a.SendText(sample);
+                string? decoded = null;
+                while (decoded == null) decoded = frame.Read(await inbox.Reader.ReadAsync(timeout.Token));
+                Assert(decoded == sample);
                 var times = new List<double>();
                 for (int i = 0; i < 550; i++)
                 {

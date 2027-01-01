@@ -15,6 +15,8 @@ sealed class MatrixHeading : Control
         foreach (char ch in Text.ToUpperInvariant())
         {
             int index = Alphabet.IndexOf(ch);
+            if (ch is '.' or '-') g.FillRectangle(Brushes.White, x, top + (ch == '.' ? 6 : 3) * pitch, pitch * (ch == '.' ? 1 : 4), pitch);
+            else if (index < 0 && ch != ' ') index = Alphabet.Length - 1;
             if (index >= 0) for (int c = 0; c < 5; c++)
             {
                 int mask = Convert.ToByte(Shapes[index].Substring(c * 2, 2), 16);
@@ -46,7 +48,7 @@ sealed class DeviceStrip : Control
         {
             float p = Math.Min(1, (Environment.TickCount64 - start) / 230f);
             offset = 10 * (1 - p) * (1 - p);
-            if (p >= 1) timer.Stop();
+            if (p >= 1 || !Visible) { offset = 0; timer.Stop(); }
             Invalidate();
         };
     }
@@ -76,8 +78,8 @@ sealed class DeviceStrip : Control
         g.ScaleTransform(Width / 432f, Height / 148f);
         using var dark = new SolidBrush(Color.FromArgb(25, 25, 25));
         using var border = new Pen(Color.FromArgb(62, 62, 62));
-        using var title = new Font("Segoe UI Semibold", 13, GraphicsUnit.Pixel);
-        using var small = new Font("Segoe UI", 11, GraphicsUnit.Pixel);
+        using var title = new Font("Consolas", 13, GraphicsUnit.Pixel);
+        using var small = new Font("Consolas", 11, GraphicsUnit.Pixel);
         using var layout = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
         void Card(int x, int w, string label, string name)
         {

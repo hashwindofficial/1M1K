@@ -33,6 +33,15 @@ internal sealed class DisplaySession : IDisposable
         Check(DisplayConfigGetDeviceInfo(data));
         return data;
     }
+    public static int Cable(string model)
+    {
+        try
+        {
+            var path = Read().Item1.Single(p => Name(p).Split(' ').Last().Equals(model, StringComparison.OrdinalIgnoreCase));
+            return path.Technology switch { 5 => 17, 10 => 15, _ => 0 };
+        }
+        catch { return 0; }
+    }
     static string Name(PathInfo p) => System.Text.Encoding.Unicode.GetString(Info(p, 2), 36, 128).TrimEnd('\0').Trim();
     static (PathInfo[], Mode[]) Read()
     {

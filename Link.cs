@@ -62,6 +62,7 @@ sealed class Link : IDisposable
         {
             ServerCertificate = self,
             ClientCertificateRequired = true,
+            ApplicationProtocols = [new SslApplicationProtocol("onebridge-setup")],
             AllowTlsResume = false,
             EnabledSslProtocols = SslProtocols.Tls13
         }, limit.Token);
@@ -69,6 +70,7 @@ sealed class Link : IDisposable
         {
             TargetHost = "1M1K",
             ClientCertificates = new X509CertificateCollection { self },
+            ApplicationProtocols = [new SslApplicationProtocol("onebridge-setup")],
             AllowTlsResume = false,
             EnabledSslProtocols = SslProtocols.Tls13
         }, limit.Token);
@@ -80,6 +82,40 @@ sealed class Link : IDisposable
         await stream.WriteAsync(expectedMapping, token);
         var theirs = new byte[expectedMapping.Length]; await stream.ReadExactlyAsync(theirs, token);
         if (!expectedMapping.SequenceEqual(theirs)) throw new IOException("Shared monitor or Alt input differs. Check setup on both PCs.");
+    }
+    public bool SupportsSetup => stream.NegotiatedApplicationProtocol == new SslApplicationProtocol("onebridge-setup");
+    public record Options(Dictionary<string, int> Displays, bool Text, string Model, uint Port);
+    public async Task<Options> Exchange(Options local, CancellationToken token)
+    {
+        if (!verified || !SupportsSetup) throw new AuthenticationException();
+        var data = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(local);
+        if (data.Length > 4096) throw new IOException("Display list too large.");
+        await stream.WriteAsync(BitConverter.GetBytes(data.Length), token);
+        await stream.WriteAsync(data, token);
+        var len = new byte[4];
+        await stream.ReadExactlyAsync(len, token);
+        int n = BitConverter.ToInt32(len);
+        if (n is < 1 or > 4096) throw new IOException("Invalid setup.");
+        var bytes = new byte[n];
+        await stream.ReadExactlyAsync(bytes, token);
+        var other = System.Text.Json.JsonSerializer.Deserialize<Options>(bytes);
+        if (other?.Displays == null) throw new IOException("Missing display list.");
+        return other;
+    }
+    public void SendText(string value)
+    {
+        if (!verified || value.Length is 0 or > 8192) return;
+        var bytes = System.Text.Encoding.UTF8.GetBytes(value);
+        if (bytes.Length > 8192) return;
+        var frame = new byte[9 + 9 * ((bytes.Length + 7) / 8)];
+        Input.Packet(6, bytes.Length, 0).CopyTo(frame, 0);
+        for (int i = 0; i < bytes.Length; i += 8)
+        {
+            int offset = 9 + 9 * (i / 8);
+            frame[offset] = 7;
+            Array.Copy(bytes, i, frame, offset + 1, Math.Min(8, bytes.Length - i));
+        }
+        lock (gate) { motion = null; queue.Writer.TryWrite(new Pending(frame)); }
     }
     public async Task Confirm(bool allow, CancellationToken token)
     {
@@ -159,6 +195,13 @@ sealed class Link : IDisposable
                             if (ReferenceEquals(msg, motion)) motion = null;
                             if (Stale(msg)) continue;
                         }
+                    }
+                    if (msg.Bytes.Length > 9)
+                    {
+                        if (length > 0) await stream.WriteAsync(batch.AsMemory(0, length), stop.Token);
+                        length = 0;
+                        await stream.WriteAsync(msg.Bytes, stop.Token);
+                        continue;
                     }
                     msg.Bytes.CopyTo(batch, length);
                     length += 9;

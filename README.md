@@ -1,6 +1,15 @@
-# OneBridge
+# C2K OneBridge
 
 One Mouse, One Keyboard.
+
+### Setup in 0.4.0
+
+Confirm the device name before saving. It defaults to the Windows computer name and is visible during local discovery. Rename changes the app alias only. Select the shared screen on each PC. On Alt, confirm the actual input socket. Main can choose **From Alt PC** to learn that port after approval. A paired session compares model names and HDMI or DisplayPort types. Identical models and multiple sockets need manual confirmation. The active input can belong to either PC.
+
+Keyboard and mouse sharing are standard. Text clipboard sync defaults off and requires both PCs to opt in. Switching sends the current plain text from Main to Alt. New plain text copies then replace the clipboard on the other PC until the session ends. Avoid copying passwords or sensitive text while enabled. Files, images and text over 8 KiB are excluded. Changes are event driven. No clipboard history is stored by C2K OneBridge.
+
+Minimize to the notification area for idle listening. Minimizing during active capture returns control to Main. Use Alt+X to switch again.
+
 
 ## Design requirements
 
@@ -46,16 +55,16 @@ The repository allowlist intentionally excludes builds, traces, keys, settings a
 
 First pairing allows five minutes to compare the codes. Only accept on Alt when both codes match. If the countdown expires, reconnect from Main for a fresh code.
 
-Download [Setup for Windows 11 x64](https://github.com/hashwindofficial/1M1K/releases/download/v0.3.0-preview/1M1K-Setup-win-x64.exe) on both PCs, or use the standalone executable from [Releases](https://github.com/hashwindofficial/1M1K/releases). Both builds are unsigned previews. The installer includes the runtime and pairing guide. To rebuild, place Setup.iss and README.md beside the published OneMouse.exe and compile Setup.iss with Inno Setup 6.
+Download [Setup for Windows 11 x64](https://github.com/hashwindofficial/1M1K/releases/download/v0.4.0-preview/1M1K-Setup-win-x64.exe) on both PCs, or use the standalone executable from [Releases](https://github.com/hashwindofficial/1M1K/releases). Both builds are unsigned previews. The installer includes the runtime and pairing guide. To rebuild, place Setup.iss and README.md beside the published OneMouse.exe and compile Setup.iss with Inno Setup 6.
 
 Use Update on either PC to check GitHub for new releases, including previews. After confirmation the app checks the installer against the GitHub SHA-256 digest before starting setup. No background checks run.
 
-Minimize to hide OneBridge in the Windows notification area. Double-click the tray icon to reopen, or right-click for Open and Exit. Alt+X remains available while paired. Main opens during input sharing for foreground capture. Closing the window exits.
+Minimize to hide C2K OneBridge in the Windows notification area. Double-click the tray icon to reopen, or right-click for Open and Exit. Alt+X remains available while paired. Main opens during input sharing for foreground capture. Closing the window exits.
 
-On Alt, enable the native shared display option in Edit setup for two mirrored monitors or a single active shared display. The app requests the highest advertised progressive refresh rate at native resolution. When sharing starts Windows temporarily selects its external display. If the model differs, OneBridge tries to restore the previous layout. Return or disconnect restores the previous layout. After an unexpected process exit, use Windows + P and choose Duplicate. Setup caches display choices locally and verifies Main before use.
+On Alt, enable the native shared display option in Edit setup for two mirrored monitors or a single active shared display. The app requests the highest advertised progressive refresh rate at native resolution. When sharing starts Windows temporarily selects its external display. If the model differs, C2K OneBridge tries to restore the previous layout. Return or disconnect restores the previous layout. After an unexpected process exit, use Windows + P and choose Duplicate. Setup caches display choices locally and verifies Main before use.
 
 Consecutive pending mouse deltas are combined before transmission. Movement waiting more than 16 ms without a fresh sample is skipped. Buttons and keys stay ordered. TCP can still retransmit data already sent. Local --check timing excludes hardware, Wi-Fi, Windows input injection and rendering.
 
 Input reception runs independently of window painting. The sender batches only events already available, without waiting. The receiver merges adjacent motion within each read and keeps button and keyboard transitions ordered.
 
-After switching in Duplicate mode and on return, OneBridge checks each active target on the shared source and requests the highest progressive refresh Windows lists at the current resolution and color depth. Unrelated extended displays retain their modes. Windows must validate the request first. No recurring idle checks.
+After switching in Duplicate mode and on return, C2K OneBridge checks each active target on the shared source and requests the highest progressive refresh Windows lists at the current resolution and color depth. Unrelated extended displays retain their modes. Windows must validate the request first. No recurring idle checks.
