@@ -10,3 +10,12 @@
 !Setup.iss
 !Pairing.cs
 !DisplaySession.cs
+!DeviceStrip.cs
+!Art/
+!Art/Devices/
+!Art/Devices/make.py
+!Art/Devices/Zowie.png
+!Art/Devices/BenQ.png
+!Art/Devices/ViewSonic.png
+!Art/Devices/Mouse.png
+!Art/Devices/Wooting.png

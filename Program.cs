@@ -19,7 +19,7 @@ sealed class ActionButton : Button
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         var rect = new RectangleF(1, 1, Width - 2, Height - 2);
         var radius = new SizeF(9, 9);
-        using var fill = new SolidBrush(!Enabled ? Color.FromArgb(40, 38, 36) : pressed ? FlatAppearance.MouseDownBackColor : hover ? FlatAppearance.MouseOverBackColor : BackColor);
+        using var fill = new SolidBrush(!Enabled ? Color.FromArgb(30, 30, 30) : pressed ? FlatAppearance.MouseDownBackColor : hover ? FlatAppearance.MouseOverBackColor : BackColor);
         g.FillRoundedRectangle(fill, rect, radius);
         using var edge = new Pen(Focused && ShowFocusCues ? Color.White : Color.FromArgb(38, Color.White), 1);
         g.DrawRoundedRectangle(edge, rect, radius);
@@ -30,7 +30,7 @@ static class Updates
 {
     const string Repo = "hashwindofficial/1M1K";
     const string Asset = "1M1K-Setup-win-x64.exe";
-    public static readonly Version Current = new("0.2.10");
+    public static readonly Version Current = new("0.3.0");
     public static async Task<(Version Version, string Url, string Digest)> Latest(HttpClient client)
     {
         client.DefaultRequestHeaders.UserAgent.ParseAdd("1M1K/" + Current);
@@ -72,7 +72,7 @@ static class Updates
 }
 class MainWindow : Form
 {
-    readonly NotifyIcon tray = new() { Text = "1M1K   |   Alt + X" };
+    readonly NotifyIcon tray = new() { Text = "OneBridge   |   Alt + X" };
     void Reveal()
     {
         if (!Visible) Show();
@@ -91,8 +91,8 @@ class MainWindow : Form
             using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(4) };
             var release = await Updates.Latest(client);
             if (IsDisposed || !CanUpdate) return;
-            if (release.Version <= Updates.Current) { MessageBox.Show(this, "You have the latest setup.", "1M1K"); return; }
-            if (MessageBox.Show(this, $"Download and run 1M1K {release.Version} from GitHub? Setup will close this app. Preview installers are unsigned.", "Update 1M1K", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes || !CanUpdate) return;
+            if (release.Version <= Updates.Current) { MessageBox.Show(this, "You have the latest setup.", "OneBridge"); return; }
+            if (MessageBox.Show(this, $"Download and run OneBridge {release.Version} from GitHub? Setup will close this app. Preview installers are unsigned.", "Update OneBridge", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes || !CanUpdate) return;
             update.Text = "Loading";
             var path = await Updates.Download(client, release.Url, release.Digest);
             if (IsDisposed || !CanUpdate) { File.Delete(path); return; }
@@ -111,9 +111,12 @@ class MainWindow : Form
     readonly TextBox nickname = new() { MaxLength = 24 };
     readonly ActionButton edit = new(), forget = new(), find = new();
     readonly CheckBox nativeAlt = new() { Text = "Shared display only · native resolution and max Hz" };
-    readonly CheckBox startup = new() { Text = "Open 1M1K at sign-in", Height = 32 };
-    readonly Label digits = new() { TextAlign = ContentAlignment.MiddleCenter, BackColor = Slate, ForeColor = Apricot, Font = new Font("Consolas", 30, FontStyle.Bold) };
-    readonly Label headline = new(), summary = new(), intro = new();
+    readonly CheckBox startup = new() { Text = "Open OneBridge at sign-in", Height = 32 };
+    readonly Label digits = new() { TextAlign = ContentAlignment.MiddleCenter, BackColor = Slate, ForeColor = Ink, Font = new Font("Consolas", 30, FontStyle.Bold) };
+    readonly MatrixHeading headline = new();
+    readonly FlowLayoutPanel actionsPanel = new() { WrapContents = false };
+    readonly DeviceStrip devices = new();
+    readonly Label summary = new(), intro = new();
     readonly FlowLayoutPanel configPage = Stack(), pairPage = Stack();
     static FlowLayoutPanel Stack() => new() { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty };
     record Peer(string Name, string Id);
@@ -121,10 +124,10 @@ class MainWindow : Form
     static string TrustFile => Path.Combine(Pairing.Folder, "pair.json");
     bool editing = true, paused;
     TaskCompletionSource<bool>? request;
-    static readonly Color Apricot = Color.FromArgb(255, 183, 114), Night = Color.FromArgb(23, 22, 21), Slate = Color.FromArgb(51, 47, 44);
+    static readonly Color Ink = Color.FromArgb(248, 248, 248), Night = Color.FromArgb(10, 10, 10), Slate = Color.FromArgb(36, 36, 36);
 
     readonly ActionButton start = new() { Text = "Connect" }, stop = new() { Text = "Stop" }, scan = new() { Text = "Scan displays" };
-    readonly Label status = new() { AutoSize = false, Height = 84, ForeColor = Color.FromArgb(224, 212, 200) };
+    readonly Label status = new() { AutoSize = false, Height = 84, ForeColor = Color.FromArgb(205, 205, 205) };
     readonly X509Certificate2 identity = Pairing.LocalIdentity();
     readonly Input router = new();
     readonly FlowLayoutPanel fields = new() { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
@@ -141,7 +144,7 @@ class MainWindow : Form
         box.DrawItem += (_, e) =>
         {
             bool highlighted = e.State.HasFlag(DrawItemState.Selected) && !e.State.HasFlag(DrawItemState.ComboBoxEdit);
-            using var bg = new SolidBrush(highlighted ? Apricot : Slate);
+            using var bg = new SolidBrush(highlighted ? Ink : Slate);
             e.Graphics.FillRectangle(bg, e.Bounds);
             if (e.Index < 0 || e.Index >= box.Items.Count) return;
             TextRenderer.DrawText(e.Graphics, box.GetItemText(box.Items[e.Index]), box.Font, Rectangle.Inflate(e.Bounds, -8, 0), highlighted ? Night : Color.WhiteSmoke, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
@@ -191,22 +194,22 @@ class MainWindow : Form
             return;
         }
         using var mutex = new Mutex(true, @"Local\OneMouseOneKeyboard.UI", out bool first);
-        if (!first) { MessageBox.Show("1M1K is already running. Open its existing window.", "1M1K"); return; }
+        if (!first) { MessageBox.Show("OneBridge is already running. Open its existing window.", "OneBridge"); return; }
         Application.Run(new MainWindow());
     }
     public MainWindow()
     {
-        Text = "1M1K   /   0.2.10 Preview   ·   CS2Kitchen";
+        Text = "OneBridge   /   0.3.0 Preview   ·   CS2Kitchen";
         ClientSize = new Size(506, 740); MinimumSize = new Size(506, 435);
         BackColor = Night; ForeColor = Color.WhiteSmoke; Font = new Font("Segoe UI", 10);
-        Padding = new Padding(25, 19, 20, 12); Controls.Add(fields);
+        Padding = new Padding(33, 13, 22, 12); Controls.Add(fields);
         void Row(Control parent, Control item, int height, int width = 432)
         {
             item.Size = new Size(width, height); item.Margin = new Padding(2, 3, 2, 4); parent.Controls.Add(item);
         }
         void Caption(Control panel, string text, Control control)
         {
-            Row(panel, new Label { Text = text, Font = new Font("Segoe UI Semibold", 10), ForeColor = Color.FromArgb(215, 203, 190), TextAlign = ContentAlignment.BottomLeft }, 24);
+            Row(panel, new Label { Text = text, Font = new Font("Segoe UI Semibold", 10), ForeColor = Color.FromArgb(184, 184, 184), TextAlign = ContentAlignment.BottomLeft }, 24);
             control.BackColor = Slate; control.ForeColor = Color.White;
             if (control is ComboBox combo) combo.FlatStyle = FlatStyle.Flat;
             control.Font = new Font("Segoe UI", 11); if (control == nickname)
@@ -221,32 +224,27 @@ class MainWindow : Form
         void Style(Button b, string title, bool primary = false)
         {
             b.Cursor = Cursors.Hand;
-            b.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(255, 205, 158) : Color.FromArgb(73, 64, 57);
-            b.FlatAppearance.MouseDownBackColor = primary ? Color.SandyBrown : Color.FromArgb(86, 70, 55);
+            b.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(212, 212, 212) : Color.FromArgb(56, 56, 56);
+            b.FlatAppearance.MouseDownBackColor = primary ? Color.Silver : Color.FromArgb(72, 72, 72);
             b.Text = title; b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0;
-            b.BackColor = primary ? Apricot : Slate; b.ForeColor = primary ? Night : Color.WhiteSmoke; b.Font = new Font("Segoe UI Semibold", 11);
+            b.BackColor = primary ? Ink : Slate; b.ForeColor = primary ? Night : Color.WhiteSmoke; b.Font = new Font("Segoe UI Semibold", 11);
         }
-        var banner = new Panel();
-        banner.Paint += (_, e) =>
-        {
-            using var gradient = new System.Drawing.Drawing2D.LinearGradientBrush(banner.ClientRectangle, Color.FromArgb(250, 229, 205), Apricot, 12f);
-            e.Graphics.FillRectangle(gradient, banner.ClientRectangle);
-            using var logo = new Font("Bahnschrift Condensed", 22, FontStyle.Bold);
-            using var legend = new Font("Segoe UI Semibold", 10);
-            var bounds = Rectangle.Inflate(banner.ClientRectangle, -16, 0); bounds.Width -= update.Width + 12;
-            TextRenderer.DrawText(e.Graphics, "1M1K", logo, bounds, Night, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-            TextRenderer.DrawText(e.Graphics, "SWITCH     ALT  +  X", legend, bounds, Night, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
-        };
+        var banner = new Panel { BackColor = Night };
+        var mark = new MatrixHeading { Text = "OneBridge", Bounds = new Rectangle(0, 10, 195, 39) };
+        banner.Controls.Add(mark);
+        banner.Controls.Add(new Label { Text = "ALT + X", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.Silver, Font = new Font("Segoe UI Semibold", 10), Bounds = new Rectangle(200, 9, 120, 40) });
+        banner.Paint += (_, e) => e.Graphics.DrawLine(Pens.DimGray, 0, banner.Height - 1, banner.Width, banner.Height - 1);
         Row(fields, banner, 60);
         Style(update, "Update");
-        update.Bounds = new Rectangle(320, 11, 102, 38);
+        update.Bounds = new Rectangle(330, 11, 102, 38);
         update.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         banner.Controls.Add(update);
         update.Click += async (_, _) => await UpdateApp();
-        headline.Font = new Font("Segoe UI Semibold", 18); headline.TextAlign = ContentAlignment.MiddleLeft; Row(fields, headline, 44);
-        summary.ForeColor = Color.FromArgb(215, 203, 190); Row(fields, summary, 42);
+        headline.Font = new Font("Segoe UI Semibold", 18); Row(fields, headline, 44);
+        summary.ForeColor = Color.FromArgb(184, 184, 184); Row(fields, summary, 40);
+        Row(fields, devices, 148);
         status.Padding = new Padding(12, 8, 12, 6);
-        status.BackColor = Color.FromArgb(36, 33, 30);
+        status.BackColor = Color.FromArgb(23, 23, 23);
         status.TextAlign = ContentAlignment.MiddleLeft;
         nickname.BorderStyle = BorderStyle.None;
         fields.Controls.Add(configPage);
@@ -261,14 +259,16 @@ class MainWindow : Form
         Style(scan, "Rescan"); Style(save, "Save and continue", true);
         Row(configActions, scan, 46, 128); Row(configActions, save, 46, 296);
         fields.Controls.Add(pairPage);
-        intro.ForeColor = Apricot; intro.Font = new Font("Segoe UI Semibold", 11); Row(pairPage, intro, 36); Row(pairPage, digits, 78);
+        intro.ForeColor = Ink; intro.Font = new Font("Segoe UI Semibold", 11); Row(pairPage, intro, 36); Row(pairPage, digits, 78);
         nearby.Font = new Font("Segoe UI", 11); nearby.FlatStyle = FlatStyle.Flat; nearby.BackColor = Slate; nearby.ForeColor = Color.White;
         Row(pairPage, nearby, 38);
         Style(find, "Refresh nearby PCs"); Row(pairPage, find, 36);
         Style(start, "Connect", true); Row(pairPage, start, 52);
         Style(stop, "Cancel"); Row(pairPage, stop, 40);
-        Style(edit, "Edit setup"); Row(pairPage, edit, 38);
-        Style(forget, "Forget device"); forget.ForeColor = Color.LightSalmon; Row(pairPage, forget, 38);
+        var actions = actionsPanel;
+        Row(pairPage, actions, 48, 436);
+        Style(edit, "Edit setup"); Row(actions, edit, 40, 210);
+        Style(forget, "Forget device"); forget.ForeColor = Color.Silver; Row(actions, forget, 40, 210);
         Row(fields, status, 76);
         try
         {
@@ -312,7 +312,7 @@ class MainWindow : Form
         };
         stop.Click += (_, _) => { paused = receiver && !active && request == null; End(); };
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Open 1M1K", null, (_, _) => Reveal());
+        menu.Items.Add("Open OneBridge", null, (_, _) => Reveal());
         menu.Items.Add("Exit", null, (_, _) => Close());
         tray.ContextMenuStrip = menu;
         tray.Icon = Icon;
@@ -365,7 +365,7 @@ class MainWindow : Form
             var lan = Lan.List().FirstOrDefault() ?? throw new IOException("No local network.");
             var list = await Pairing.Search(lan, CancellationToken.None);
             nearby.Items.AddRange(list.ToArray()); if (list.Count > 0) nearby.SelectedIndex = 0;
-            status.Text = list.Count == 0 ? "No Alt PC found. Open 1M1K on Alt and check the private network firewall." : "Choose your device and compare the six digits on both screens.";
+            status.Text = list.Count == 0 ? "No Alt PC found. Open OneBridge on Alt and check the private network firewall." : "Choose your device and compare the six digits on both screens.";
         }
         catch (Exception ex) { status.Text = ex.Message; }
         finally { busy = false; Ready(); if (closing) Close(); }
@@ -417,22 +417,28 @@ class MainWindow : Form
         digits.Visible = digits.Text.Length > 0;
         if (WindowState == FormWindowState.Normal)
         {
-            int target = editing ? 808 : digits.Text.Length > 0 ? 540 : receiver && session != null && trusted == null ? 445 : !receiver && trusted == null ? 550 : 505;
+            int target = editing ? (receiver ? 808 : 770) : digits.Text.Length > 0 ? 544 : receiver && session != null && trusted == null ? 586 : !receiver && trusted == null ? 710 : receiver ? 590 : 656;
             ClientSize = new Size(ClientSize.Width, Math.Min(Screen.FromControl(this).WorkingArea.Height - 60, target * DeviceDpi / 96));
+        }
+        devices.Visible = !editing && !digits.Visible;
+        if (devices.Visible && setup != null)
+        {
+            var local = monitor.Items.Cast<MonitorProbe.ScreenInfo>().FirstOrDefault(m => m.Model != setup.Model);
+            devices.SetDevices(setup.Model, local?.Model ?? "", active ? "On Alt PC" : trusted == null ? "Not paired" : "On Main PC");
         }
         configPage.Visible = editing; pairPage.Visible = !editing;
         nativeAlt.Visible = receiver;
         configPage.Enabled = idle;
-        headline.Text = editing ? "Set up this PC" : active ? "Sharing input" : digits.Text.Length > 0 ? (receiver ? "Do the codes match?" : "Approve on Alt PC") : receiver ? "Alt PC" : "Main PC";
+        headline.Text = editing ? "Device setup" : active ? "Alt in control" : digits.Text.Length > 0 ? (receiver ? "Do the codes match?" : "Approve on Alt PC") : receiver ? "Alt PC" : "Main PC";
         summary.Text = editing ? "Choose the monitor both PCs share. Confirm which cable belongs to each PC." : $"{setup?.Name}   /   {setup?.Model}   /   {MonitorProbe.Label(receiver ? setup!.Alt!.Value : setup!.Main!.Value)}";
         intro.Text = trusted != null ? "Paired with " + trusted.Name : receiver ? (session == null ? "Discovery stopped" : "Visible to nearby Main PCs") : "Nearby Alt PCs";
         nearby.Visible = find.Visible = !receiver && trusted == null && session == null;
         find.Enabled = nearby.Enabled = idle;
         start.Visible = idle || request != null;
-        start.Text = request != null ? "Accept matching code" : receiver ? "Allow connections" : trusted == null ? "Connect" : "Switch    Alt + X";
+        start.Text = request != null ? "Accept matching code" : receiver ? "Allow connections" : trusted == null ? "Connect" : "Switch to Alt PC     ·     Alt + X";
         start.Enabled = request != null || idle && (receiver || trusted != null || nearby.Items.Count > 0);
-        stop.Visible = session != null; stop.Text = request != null ? "Decline" : active ? "Return to Main" : "Stop";
-        edit.Visible = !digits.Visible; edit.Enabled = !busy && !active && request == null;
+        stop.Visible = session != null; stop.Text = request != null ? "Decline" : active ? "Return to Main" : receiver ? "Pause connections" : "Cancel";
+        edit.Visible = !digits.Visible && !active; actionsPanel.Visible = !digits.Visible && !active; edit.Width = (trusted == null ? 426 : 210) * DeviceDpi / 96; edit.Enabled = !busy && !active && request == null;
         forget.Visible = trusted != null && !active;
         if (editing && idle) status.Text = "The current input is detected automatically. On Alt, Main can be left blank.";
     }
@@ -517,7 +523,7 @@ class MainWindow : Form
                 session.CancelAfter(12000);
                 status.Text = "Finding your Alt PC…";
                 if (savedPeer != null) chosen = (await Pairing.Search(local, token, savedPeer.Id)).FirstOrDefault();
-                if (chosen == null || !local.Allows(chosen.Address)) throw new IOException("Alt PC is offline. Open 1M1K there and retry.");
+                if (chosen == null || !local.Allows(chosen.Address)) throw new IOException("Alt PC is offline. Open OneBridge there and retry.");
                 tcp = new TcpClient(new IPEndPoint(local.Address, 0));
                 try { await tcp.ConnectAsync(chosen.Address, Pairing.Port, token); } catch { tcp.Dispose(); throw; }
             }

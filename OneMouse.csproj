@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Company>CS2Kitchen</Company><Authors>CS2Kitchen</Authors><Product>1M1K</Product>
+    <Company>CS2Kitchen</Company><Authors>CS2Kitchen</Authors><Product>OneBridge</Product>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
@@ -10,6 +10,7 @@
     <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Program.cs;DisplaySession.cs;MonitorProbe.cs;Input.cs;Link.cs;Checks.cs;Pairing.cs" />
+    <Compile Include="DeviceStrip.cs;Program.cs;DisplaySession.cs;MonitorProbe.cs;Input.cs;Link.cs;Checks.cs;Pairing.cs" />
+    <EmbeddedResource Include="Art/Devices/Zowie.png;Art/Devices/BenQ.png;Art/Devices/ViewSonic.png;Art/Devices/Mouse.png;Art/Devices/Wooting.png" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

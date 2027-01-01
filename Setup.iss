@@ -1,10 +1,10 @@
 [Setup]
 AppId=OneMouseOneKeyboard.Preview
-AppName=1M1K
-AppVersion=0.2.10
+AppName=OneBridge
+AppVersion=0.3.0
 AppPublisher=CS2Kitchen
 VersionInfoCompany=CS2Kitchen
-VersionInfoVersion=0.2.10.0
+VersionInfoVersion=0.3.0.0
 AppPublisherURL=https://github.com/hashwindofficial/1M1K
 DefaultDirName={localappdata}\Programs\1M1K
 PrivilegesRequired=lowest
@@ -21,11 +21,15 @@ SolidCompression=yes
 [Files]
 Source: "OneMouse.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; DestName: "Pairing guide.txt"; Flags: ignoreversion
+[InstallDelete]
+Type: files; Name: "{userdesktop}\1M1K.lnk"
+Type: files; Name: "{userprograms}\1M1K.lnk"
+
 [Icons]
-Name: "{userprograms}\1M1K"; Filename: "{app}\OneMouse.exe"
-Name: "{userdesktop}\1M1K"; Filename: "{app}\OneMouse.exe"
+Name: "{userprograms}\OneBridge"; Filename: "{app}\OneMouse.exe"
+Name: "{userdesktop}\OneBridge"; Filename: "{app}\OneMouse.exe"
 [Run]
-Filename: "{app}\OneMouse.exe"; Description: "Open 1M1K"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\OneMouse.exe"; Description: "Open OneBridge"; Flags: nowait postinstall skipifsilent
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "1M1K"; Flags: dontcreatekey uninsdeletevalue
