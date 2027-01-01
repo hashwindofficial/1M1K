@@ -30,7 +30,7 @@ static class Updates
 {
     const string Repo = "hashwindofficial/1M1K";
     const string Asset = "1M1K-Setup-win-x64.exe";
-    public static readonly Version Current = new("0.2.4");
+    public static readonly Version Current = new("0.2.5");
     public static async Task<(Version Version, string Url, string Digest)> Latest(HttpClient client)
     {
         client.DefaultRequestHeaders.UserAgent.ParseAdd("1M1K/" + Current);
@@ -104,12 +104,13 @@ class MainWindow : Form
     }
     readonly ComboBox mainPort = Picker();
     readonly ActionButton save = new() { Text = "Save setup", Height = 34 };
-    record Setup(bool IsAlt, string Model, uint? Main, uint? Alt, string? Name = null);
+    record Setup(bool IsAlt, string Model, uint? Main, uint? Alt, string? Name = null, bool NativeAlt = false);
     static string Config => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "1M1K", "setup.json");
     Setup? setup;
     readonly ComboBox role = Picker(), nearby = Picker(), monitor = Picker(), source = Picker();
     readonly TextBox nickname = new() { MaxLength = 24 };
     readonly ActionButton edit = new(), forget = new(), find = new();
+    readonly CheckBox nativeAlt = new() { Text = "Use only the shared display at native resolution on Alt" };
     readonly CheckBox startup = new() { Text = "Open 1M1K at sign-in", Height = 32 };
     readonly Label digits = new() { TextAlign = ContentAlignment.MiddleCenter, BackColor = Slate, ForeColor = Apricot, Font = new Font("Consolas", 30, FontStyle.Bold) };
     readonly Label headline = new(), summary = new(), intro = new();
@@ -195,7 +196,7 @@ class MainWindow : Form
     }
     public MainWindow()
     {
-        Text = "1M1K   /   0.2.4 Preview   ·   CS2Kitchen";
+        Text = "1M1K   /   0.2.5 Preview   ·   CS2Kitchen";
         ClientSize = new Size(506, 740); MinimumSize = new Size(506, 435);
         BackColor = Night; ForeColor = Color.WhiteSmoke; Font = new Font("Segoe UI", 10);
         Padding = new Padding(25, 19, 20, 12); Controls.Add(fields);
@@ -254,6 +255,7 @@ class MainWindow : Form
         role.Items.AddRange(["Main PC  ·  share my keyboard and mouse", "Alt PC  ·  receive input"]);
         Caption(configPage, "Shared display  /  active input", monitor);
         Caption(configPage, "Main PC cable", mainPort); Caption(configPage, "Alt PC cable", source);
+        Row(configPage, nativeAlt, 30);
         Row(configPage, startup, 29);
         var configActions = new FlowLayoutPanel { WrapContents = false }; Row(configPage, configActions, 58, 436);
         Style(scan, "Rescan"); Style(save, "Save and continue", true);
@@ -274,6 +276,7 @@ class MainWindow : Form
             if (File.Exists(TrustFile)) trusted = JsonSerializer.Deserialize<Peer>(File.ReadAllText(TrustFile));
         }
         catch (Exception) { trusted = null; setup = null; }
+        nativeAlt.Checked = setup?.NativeAlt == true;
         nickname.Text = setup?.Name ?? (setup?.IsAlt == true ? "Alt PC" : "");
         using (var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
             startup.Checked = run?.GetValue("1M1K") != null;
@@ -294,7 +297,7 @@ class MainWindow : Form
             catch (Exception) { status.Text = "Windows could not update sign-in settings."; return; }
             await Dashboard();
         };
-        edit.Click += async (_, _) => { editing = true; End(); Unregister(); Ready(); if (session == null) await Scan(); };
+        edit.Click += async (_, _) => { editing = true; End(); Unregister(); Ready(); if (session == null && monitor.Items.Count == 0) await Scan(); };
         forget.Click += (_, _) =>
         {
             if (MessageBox.Show("Remove this pairing on this PC?", "Forget device", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
@@ -326,6 +329,12 @@ class MainWindow : Form
         Deactivate += (_, _) => { if (controlling) End(); };
         Shown += async (_, _) =>
         {
+            RestoreDisplays();
+            if (receiver && setup?.Name != null && setup.Alt != null && source.SelectedItem != null)
+            {
+                await Dashboard();
+                return;
+            }
             await Scan();
             if (!closing && setup?.Name != null && ((receiver && setup.Alt != null) || (monitor.SelectedItem != null && source.SelectedItem != null && mainPort.SelectedItem != null))) await Dashboard();
         };
@@ -391,7 +400,7 @@ class MainWindow : Form
         if (!receiver && a != m.Current) { status.Text = "Display the Main PC on this monitor and rescan before connecting."; return false; }
         try
         {
-            var next = new Setup(receiver, m.Model, a, b, nickname.Text.Trim());
+            var next = new Setup(receiver, m.Model, a, b, nickname.Text.Trim(), receiver && nativeAlt.Checked);
             Directory.CreateDirectory(Path.GetDirectoryName(Config)!);
             File.WriteAllText(Config + ".tmp", System.Text.Json.JsonSerializer.Serialize(next));
             File.Move(Config + ".tmp", Config, true);
@@ -408,10 +417,11 @@ class MainWindow : Form
         digits.Visible = digits.Text.Length > 0;
         if (WindowState == FormWindowState.Normal)
         {
-            int target = editing ? 770 : digits.Text.Length > 0 ? 540 : receiver && session != null && trusted == null ? 445 : !receiver && trusted == null ? 550 : 505;
+            int target = editing ? 808 : digits.Text.Length > 0 ? 540 : receiver && session != null && trusted == null ? 445 : !receiver && trusted == null ? 550 : 505;
             ClientSize = new Size(ClientSize.Width, Math.Min(Screen.FromControl(this).WorkingArea.Height - 60, target * DeviceDpi / 96));
         }
         configPage.Visible = editing; pairPage.Visible = !editing;
+        nativeAlt.Visible = receiver;
         configPage.Enabled = idle;
         headline.Text = editing ? "Set up this PC" : active ? "Sharing input" : digits.Text.Length > 0 ? (receiver ? "Do the codes match?" : "Approve on Alt PC") : receiver ? "Alt PC" : "Main PC";
         summary.Text = editing ? "Choose the monitor both PCs share. Confirm which cable belongs to each PC." : $"{setup?.Name}   /   {setup?.Model}   /   {MonitorProbe.Label(receiver ? setup!.Alt!.Value : setup!.Main!.Value)}";
@@ -426,18 +436,40 @@ class MainWindow : Form
         forget.Visible = trusted != null && !active;
         if (editing && idle) status.Text = "The current input is detected automatically. On Alt, Main can be left blank.";
     }
+    static string DisplayCache => Path.Combine(Pairing.Folder, "displays.json");
+    void RestoreDisplays()
+    {
+        try
+        {
+            if (!File.Exists(DisplayCache)) return;
+            var cached = JsonSerializer.Deserialize<MonitorProbe.ScreenInfo[]>(File.ReadAllText(DisplayCache));
+            if (cached == null || cached.Any(m => m?.Sources == null || !m.Sources.Contains(m.Current))) return;
+            monitor.Items.AddRange(cached);
+            if (cached.Count(m => m.Model == setup?.Model) == 1) monitor.SelectedItem = cached.First(m => m.Model == setup!.Model);
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
+    }
     async Task Scan()
     {
-        busy = true; Ready(); monitor.Items.Clear(); source.Items.Clear(); status.Text = "Reading DDC inputs…";
+        busy = true; Ready();
+        status.Text = monitor.Items.Count == 0 ? "Detecting displays and cables…" : "Checking saved displays and cables…";
+        var previous = (monitor.SelectedItem as MonitorProbe.ScreenInfo)?.Model ?? setup?.Model;
         string? error = null;
         try
         {
-            var screens = await Task.Run(() => MonitorProbe.Scan()); monitor.Items.AddRange(screens.ToArray());
-            var matches = screens.Where(m => m.Model == setup?.Model).ToList();
+            var screens = await Task.Run(() => MonitorProbe.Scan());
+            monitor.Items.Clear(); source.Items.Clear(); mainPort.Items.Clear();
+            monitor.Items.AddRange(screens.ToArray());
+            if (screens.Count > 0)
+            {
+                try { File.WriteAllText(DisplayCache, JsonSerializer.Serialize(screens)); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+            var matches = screens.Where(m => m.Model == previous).ToList();
             if (matches.Count == 1) monitor.SelectedItem = matches[0];
             else if (screens.Count == 1 && setup == null) monitor.SelectedIndex = 0; if (screens.Count == 0) error = "No supported display. Check DDC/CI.";
         }
-        catch (Exception e) { error = e.Message; }
+        catch (Exception e) { monitor.Items.Clear(); source.Items.Clear(); mainPort.Items.Clear(); error = e.Message; }
         busy = false; Ready(); if (error != null) status.Text = error; if (closing) Close();
     }
     void End()
@@ -460,6 +492,8 @@ class MainWindow : Form
         dest = setup!.Alt!.Value;
         var savedPeer = trusted;
         session = new(); Ready(); string result = "Stopped. Reconnect when ready.";
+        DisplaySession? display = null;
+        Task? transition = null;
         bool retry = false;
         string? failure = null;
         string stage = "Network connection";
@@ -549,7 +583,30 @@ class MainWindow : Form
             await connection.Pump(msg =>
             {
                 if (!receiver) throw new IOException("Unexpected input.");
-                if (msg[0] == 5) { started = true; return; }
+                if (msg[0] == 5 && !started)
+                {
+                    started = true;
+                    if (setup.NativeAlt)
+                    {
+                        transition = EnableNative();
+                        async Task EnableNative()
+                        {
+                            try
+                            {
+                                display = await Task.Run(() => new DisplaySession(setup.Model));
+                                if (token.IsCancellationRequested) return;
+                                await Task.Run(display.Start);
+                                status.Text = "Sharing input   /   " + DisplaySession.State();
+                            }
+                            catch (Exception)
+                            {
+                                if (display != null) { await Task.Run(display.Dispose); display = null; }
+                                status.Text = "Native mode unavailable. Sharing on the original desktop.";
+                            }
+                        }
+                    }
+                    return;
+                }
                 if (!started) throw new IOException("Input outside session.");
                 router.Apply(msg);
             }, token, waitingForSwitch: receiver);
@@ -568,7 +625,15 @@ class MainWindow : Form
         finally
         {
             countdown.Stop(); digits.Text = ""; request = null;
-            End(); while (busy) await Task.Delay(50);
+            End();
+            if (transition != null)
+            {
+                try { await transition; }
+                catch { result = "Display transition failed."; }
+                try { if (display != null) await Task.Run(display.Dispose); }
+                catch { result = "Restore displays with Windows + P."; }
+            }
+            while (busy) await Task.Delay(50);
             if (active && !receiver && screen != null)
             {
                 status.Text = "Restoring monitor input…";
