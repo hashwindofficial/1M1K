@@ -10,16 +10,23 @@ Choose the controlling PC and the receiving PC during pairing. Installation orde
 
 Use two Windows 11 x64 PCs on the same trusted private IPv4 subnet. Connect their video outputs to different inputs of one DDC/CI display. Enable DDC/CI in its menu. Verify the physical input button works before testing. Do not expose the listener to the Internet.
 
-1. Open 1M1K on both PCs. Select Main PC where your mouse and keyboard are connected and Alt PC on the other. Either machine can be installed first.
-2. Choose the shared monitor. While viewing the local PC on it, click Assign active input to this PC. DDC reports the visible port, not the cable owner. Confirm the port against the cable. Save setup locally. Alt may leave the Main port blank.
-3. On Main, select both Main and Alt inputs. Check the Alt port against the value saved on Alt. The ports must differ. Rescan while viewing Main before connecting. The monitor role is independent of the Windows primary display. Setup does not switch the monitor.
-4. Pick the local network adapter. On each PC enter the opposite address and fingerprint. Verify directly on both screens. Fingerprints change on relaunch.
-5. Click Allow once on Alt, then Connect on Main within 90 seconds. Alt listens on the selected local address on TCP port 38762 for one connection. Do not approve untrusted peers.
-6. Press Alt+X to switch. Keep the Main window focused. Alt+X or Escape returns and ends the session. Loss of focus or connection also ends sharing. To reconnect repeat step 5.
+1. Use this version on both PCs. Give each a short nickname. Choose Main on the PC with the keyboard and mouse and Alt on the other. Either can be installed first.
+2. Select the same shared display on both. Check the cable labels because the detected active input may belong to either PC. Set both ports on Main and the Alt port on Alt. Leave Windows in extended mode if desired. Click Save & continue. Open at sign-in is optional.
+3. On Main, refresh nearby devices and select the Alt nickname. Press Connect. Compare the six digits on both screens. Only click Accept on Alt for your own matching request. This grants persistent control of your normal desktop. Never accept based on the name alone.
+4. Press Alt+X on Main to switch. Keep the Main app focused. Press Alt+X again or Escape on Main to return. The app releases held inputs and disconnects when control ends. The saved pair remains ready for the next switch.
+5. Use Stop on Alt to pause listening, or Forget device on either PC to revoke trust locally. To pair again, forget the old pairing on both. Close both app windows before upgrading.
+
+## Network and privacy
+
+Use a trusted private IPv4 LAN. Discovery uses UDP port 38762 on the local subnet. TCP on the same port carries TLS 1.3. If Windows prompts, restrict network permission to private networks. Do not forward ports. Wi-Fi isolation, VPN adapters or multiple network interfaces may block discovery. The app automatically selects one local adapter.
+
+Alt replies to local discovery requests with its chosen name and public certificate identifier. The first pairing compares a short code bound to both certificates and fresh random values. Later connections check both saved certificate identifiers. The key is kept in the current user's Windows certificate store. Setup and public pairing metadata stay under LocalAppData. The app does not log keystrokes. This is an experimental pairing implementation without an independent security review.
+
+Idle devices retain trust without maintaining an input stream. Alt waits for local requests. Main searches when requested or when switching. Heartbeats and foreground raw input are used only for an active session. Automatic sign-in launch starts the visible app, never automatic control.
 
 ## Limits
 
-The link uses mutually authenticated TLS 1.3 with manually verified session certificate fingerprints. The app does not log input or save a pairing database. Use only between trusted PCs. An authorized controller can interact with the receiver’s normal desktop. Keep both sessions unlocked and avoid sensitive prompts. Windows security shortcuts, elevated apps, games and absolute input devices may not work. Relative motion uses Windows input injection and is not hardware passthrough.
+Use only between trusted PCs. An authorized controller can interact with the receiver’s normal desktop. Keep both sessions unlocked and avoid sensitive prompts. Windows security shortcuts, elevated apps, games and absolute input devices may not work. Relative motion uses Windows input injection and is not hardware passthrough.
 
 The app does not change Windows display topology. Some displays disconnect an inactive video port or stop responding to DDC. In that case use the monitor’s physical source button to return. A successful DDC command does not guarantee a visible signal. Hardware switching and two-PC behavior need validation on each setup.
 
@@ -37,4 +44,4 @@ The repository allowlist intentionally excludes builds, traces, keys, settings a
 
 ## Installer
 
-Download [Setup for Windows 11 x64](https://github.com/hashwindofficial/1M1K/releases/download/v0.1.1-preview/1M1K-Setup-win-x64.exe) on both PCs, or use the standalone executable from [Releases](https://github.com/hashwindofficial/1M1K/releases). Both builds are unsigned previews. The installer includes the runtime and pairing guide. To rebuild, place Setup.iss and README.md beside the published OneMouse.exe and compile Setup.iss with Inno Setup 6.
+Download [Setup for Windows 11 x64](https://github.com/hashwindofficial/1M1K/releases/download/v0.2.0-preview/1M1K-Setup-win-x64.exe) on both PCs, or use the standalone executable from [Releases](https://github.com/hashwindofficial/1M1K/releases). Both builds are unsigned previews. The installer includes the runtime and pairing guide. To rebuild, place Setup.iss and README.md beside the published OneMouse.exe and compile Setup.iss with Inno Setup 6.

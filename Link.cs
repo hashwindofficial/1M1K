@@ -20,31 +20,32 @@ record Lan(IPAddress Address, IPAddress Mask)
     ((t.First.First ^ t.First.Second) & t.Second) == 0);
     public static Lan[] List() => NetworkInterface.GetAllNetworkInterfaces()
     .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Ethernet)
+    .OrderByDescending(n => n.GetIPProperties().GatewayAddresses.Any(g => Private(g.Address)))
     .SelectMany(n => n.GetIPProperties().UnicastAddresses).Where(u => Private(u.Address) && u.PrefixLength >= 8)
     .Select(u => new Lan(u.Address, u.IPv4Mask)).ToArray();
 }
 
 sealed class Link : IDisposable
 {
-    const int Port = 38762;
-    public static X509Certificate2 Identity()
+
+    public static X509Certificate2 Identity(bool persist = true)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var req = new CertificateRequest("CN=1M1K", key, HashAlgorithmName.SHA256);
-        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddDays(1));
+        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddYears(10));
         var blob = cert.Export(X509ContentType.Pfx);
-        try { return X509CertificateLoader.LoadPkcs12(blob, (string?)null, X509KeyStorageFlags.UserKeySet); }
+        try { return X509CertificateLoader.LoadPkcs12(blob, (string?)null, persist ? X509KeyStorageFlags.UserKeySet | X509KeyStorageFlags.PersistKeySet : X509KeyStorageFlags.UserKeySet); }
         finally { CryptographicOperations.ZeroMemory(blob); }
     }
-    public static string Pin(X509Certificate c) => c.GetCertHashString(HashAlgorithmName.SHA256)[..32];
-    public static bool Match(X509Certificate? c, string pin) => c != null && pin.Length == 32 && Pin(c) == pin;
+    readonly string? expected;
+    bool verified;
     readonly TcpClient tcp;
     readonly SslStream stream;
     readonly Channel<byte[]> queue = Channel.CreateBounded<byte[]>(2048);
-    public Link(TcpClient client, string pin)
+    public Link(TcpClient client, string? secret)
     {
-        tcp = client; tcp.NoDelay = true;
-        stream = new SslStream(tcp.GetStream(), false, (_, cert, _, _) => Match(cert, pin));
+        expected = secret; tcp = client; tcp.NoDelay = true;
+        stream = new SslStream(tcp.GetStream(), false, (_, cert, _, _) => cert != null && (expected == null || Pairing.Id(cert) == expected));
     }
     public async Task Authenticate(bool receive, X509Certificate2 self, CancellationToken token)
     {
@@ -64,35 +65,30 @@ sealed class Link : IDisposable
         }, limit.Token);
         if (!stream.IsMutuallyAuthenticated) throw new AuthenticationException();
     }
-    public static async Task<Link> Open(bool receive, Lan lan, IPAddress peer, string pin, X509Certificate2 self, CancellationToken token)
+    public async Task CheckMonitor(string model, uint altInput, CancellationToken token)
     {
-        if (!lan.Allows(peer)) throw new IOException("Use two different addresses on the same private subnet.");
-        TcpClient client;
-        if (receive)
-        {
-            using var listener = new TcpListener(lan.Address, Port);
-            listener.Start(1);
-            while (true)
-            {
-                client = await listener.AcceptTcpClientAsync(token);
-                if ((client.Client.RemoteEndPoint as IPEndPoint)?.Address.Equals(peer) == true) break;
-                client.Dispose();
-            }
-        }
-        else
-        {
-            client = new TcpClient(new IPEndPoint(lan.Address, 0));
-            try { await client.ConnectAsync(peer, Port, token); } catch { client.Dispose(); throw; }
-        }
-        var link = new Link(client, pin);
-        try { await link.Authenticate(receive, self, token); return link; } catch { link.Dispose(); throw; }
+        var expectedMapping = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(model.ToUpperInvariant() + "/" + altInput));
+        await stream.WriteAsync(expectedMapping, token);
+        var theirs = new byte[expectedMapping.Length]; await stream.ReadExactlyAsync(theirs, token);
+        if (!expectedMapping.SequenceEqual(theirs)) throw new IOException("Shared monitor or Alt input differs. Check setup on both PCs.");
     }
+    public async Task Confirm(bool allow, CancellationToken token)
+    {
+        if (!allow) throw new AuthenticationException("Request declined.");
+        await stream.WriteAsync(new byte[] { 1 }, token);
+        var response = new byte[1]; await stream.ReadExactlyAsync(response, token);
+        if (response[0] != 1) throw new AuthenticationException();
+        verified = true;
+    }
+    public async Task<(string Name, string Id, string Digits)> Identify(bool alt, string name, string? known, CancellationToken token)
+       => await Pairing.Compare(stream, alt, name, known, token);
     public void Send(byte[] packet)
     {
         if (!queue.Writer.TryWrite(packet)) Dispose();
     }
     public async Task Pump(Action<byte[]> onPacket, CancellationToken token)
     {
+        if (!verified) throw new AuthenticationException();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var write = Task.Run(async () =>
         {

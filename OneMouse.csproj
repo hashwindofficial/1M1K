@@ -9,6 +9,6 @@
     <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Program.cs;MonitorProbe.cs;Input.cs;Link.cs;Checks.cs" />
+    <Compile Include="Program.cs;MonitorProbe.cs;Input.cs;Link.cs;Checks.cs;Pairing.cs" />
   </ItemGroup>
 </Project>

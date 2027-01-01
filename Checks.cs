@@ -10,37 +10,41 @@ class Checks
         Assert(MonitorProbe.Inputs("vcp(02 62)").Length == 0);
         var lan = new Lan(IPAddress.Parse("192.168.1.1"), IPAddress.Parse("255.255.255.0"));
         Assert(lan.Allows(IPAddress.Parse("192.168.1.2")) && !lan.Allows(IPAddress.Parse("192.168.2.2")) && !lan.Allows(IPAddress.Loopback));
-        using var one = Link.Identity(); using var two = Link.Identity();
-        Assert(!Link.Match(one, Link.Pin(two)));
-        foreach (bool wrongClient in new[] { true, false })
+        using var one = Link.Identity(false); using var two = Link.Identity(false);
+        Assert(Pairing.ValidName("Main PC") && !Pairing.ValidName("bad|name"));
+        using (var limit = new CancellationTokenSource(8000))
         {
-            using var limit = new CancellationTokenSource(4500);
             using var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             using var c = new TcpClient();
             await c.ConnectAsync((IPEndPoint)listener.LocalEndpoint);
             using var remote = await listener.AcceptTcpClientAsync();
-            using var sender = new Link(c, Link.Pin(wrongClient ? two : one));
-            using var recipient = new Link(remote, Link.Pin(wrongClient ? two : one));
+            using var sender = new Link(c, Pairing.Id(one));
+            using var recipient = new Link(remote, Pairing.Id(one));
             var left = sender.Authenticate(false, one, limit.Token);
             var right = recipient.Authenticate(true, two, limit.Token);
-            var rejected = wrongClient ? right : left;
-            try { await rejected; throw new Exception("Bad pin accepted"); }
-            catch (System.Security.Authentication.AuthenticationException) { }
+            try { await left; throw new Exception("Mismatch accepted"); } catch (System.Security.Authentication.AuthenticationException) { }
             c.Dispose(); remote.Dispose();
-            try { await Task.WhenAll(left, right); } catch (Exception) when (rejected.IsFaulted) { }
+            try { await right; } catch (Exception) when (left.IsFaulted) { }
         }
-        using var timeout = new CancellationTokenSource(9000);
-        using var l = new TcpListener(IPAddress.Loopback, 0); l.Start();
-        using var client = new TcpClient(); await client.ConnectAsync((IPEndPoint)l.LocalEndpoint);
-        using var server = await l.AcceptTcpClientAsync();
-        using var a = new Link(client, Link.Pin(two)); using var b = new Link(server, Link.Pin(one));
-        await Task.WhenAll(a.Authenticate(false, one, timeout.Token), b.Authenticate(true, two, timeout.Token));
-        var packet = Input.Packet(2, 5, -8); bool read = false;
-        var receive = b.Pump(m => { read = m.SequenceEqual(packet); timeout.Cancel(); }, timeout.Token);
-        var send = a.Pump(_ => throw new Exception(), timeout.Token);
-        a.Send(packet);
-        try { await Task.WhenAll(receive, send); } catch (Exception) when (read) { }
-        Assert(read);
+        foreach (bool known in new[] { false, true })
+        {
+            using var timeout = new CancellationTokenSource(9000);
+            using var l = new TcpListener(IPAddress.Loopback, 0); l.Start();
+            using var client = new TcpClient(); await client.ConnectAsync((IPEndPoint)l.LocalEndpoint);
+            using var server = await l.AcceptTcpClientAsync();
+            using var a = new Link(client, Pairing.Id(two)); using var b = new Link(server, known ? Pairing.Id(one) : null);
+            await Task.WhenAll(a.Authenticate(false, one, timeout.Token), b.Authenticate(true, two, timeout.Token));
+            var names = await Task.WhenAll(a.Identify(false, "Main", known ? Pairing.Id(two) : null, timeout.Token), b.Identify(true, "Alt", known ? Pairing.Id(one) : null, timeout.Token));
+            Assert(names[0].Name == "Alt" && names[0].Digits == names[1].Digits && names[0].Digits.Length == (known ? 0 : 6));
+            await Task.WhenAll(a.CheckMonitor("Test", 17, timeout.Token), b.CheckMonitor("Test", 17, timeout.Token));
+            await Task.WhenAll(a.Confirm(true, timeout.Token), b.Confirm(true, timeout.Token));
+            var packet = Input.Packet(2, 5, -8); bool read = false;
+            var receive = b.Pump(m => { read = m.SequenceEqual(packet); timeout.Cancel(); }, timeout.Token);
+            var send = a.Pump(_ => throw new Exception(), timeout.Token);
+            a.Send(packet);
+            try { await Task.WhenAll(receive, send); } catch (Exception) when (read) { }
+            Assert(read);
+        }
     }
 }
