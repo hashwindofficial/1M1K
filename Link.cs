@@ -115,20 +115,55 @@ sealed class Link : IDisposable
         }
         Dispose();
     }
+    // Fold only complete adjacent deltas already delivered in this read. Never wait for more.
+    internal static int Dispatch(byte[] buffer, int count, Action<byte[]> deliver)
+    {
+        int pos = 0;
+        while (pos + 9 <= count)
+        {
+            var kind = buffer[pos];
+            int first = pos;
+            pos += 9;
+            if (kind == 0) continue;
+            if (kind != 2) { deliver(buffer.AsSpan(first, 9).ToArray()); continue; }
+            int dx = BitConverter.ToInt32(buffer, first + 1), dy = BitConverter.ToInt32(buffer, first + 5);
+            if (dx is < -65535 or > 65535 || dy is < -65535 or > 65535) throw new IOException("Invalid mouse delta.");
+            while (pos + 9 <= count && buffer[pos] == 2)
+            {
+                int x = BitConverter.ToInt32(buffer, pos + 1), y = BitConverter.ToInt32(buffer, pos + 5);
+                if (x is < -65535 or > 65535 || y is < -65535 or > 65535) throw new IOException("Invalid mouse delta.");
+                if (dx + x is < -65535 or > 65535 || dy + y is < -65535 or > 65535) break;
+                dx += x; dy += y; pos += 9;
+            }
+            deliver(Input.Packet(2, dx, dy));
+        }
+        if (pos < count) Buffer.BlockCopy(buffer, pos, buffer, 0, count - pos);
+        return count - pos;
+    }
     public async Task Pump(Action<byte[]> onPacket, CancellationToken token, bool waitingForSwitch = false)
     {
         if (!verified) throw new AuthenticationException();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var write = Task.Run(async () =>
         {
-            await foreach (var msg in queue.Reader.ReadAllAsync(stop.Token))
+            var batch = new byte[9 * 32];
+            while (await queue.Reader.WaitToReadAsync(stop.Token))
             {
-                lock (gate)
+                int length = 0;
+                while (length < batch.Length && queue.Reader.TryRead(out var msg))
                 {
-                    if (ReferenceEquals(msg, motion)) motion = null;
-                    if (msg.Bytes[0] == 2 && Stale(msg)) continue;
+                    if (msg.Bytes[0] == 2)
+                    {
+                        lock (gate)
+                        {
+                            if (ReferenceEquals(msg, motion)) motion = null;
+                            if (Stale(msg)) continue;
+                        }
+                    }
+                    msg.Bytes.CopyTo(batch, length);
+                    length += 9;
                 }
-                await stream.WriteAsync(msg.Bytes, stop.Token);
+                if (length > 0) await stream.WriteAsync(batch.AsMemory(0, length), stop.Token);
             }
         }, stop.Token);
         var pulse = Task.Run(async () =>
@@ -138,18 +173,24 @@ sealed class Link : IDisposable
         }, stop.Token);
         try
         {
+            var data = new byte[9 * 32];
+            int pendingBytes = 0;
             while (true)
             {
-                var data = new byte[9];
                 // Main scans DDC and changes input before its first packet.
                 stop.CancelAfter(waitingForSwitch ? 30000 : 3000);
-                try { await stream.ReadExactlyAsync(data, stop.Token); }
+                try
+                {
+                    int received = await stream.ReadAsync(data.AsMemory(pendingBytes), stop.Token);
+                    if (received == 0) throw new EndOfStreamException();
+                    pendingBytes += received;
+                }
                 catch (OperationCanceledException) when (!token.IsCancellationRequested && stop.IsCancellationRequested)
                 {
                     throw new IOException(waitingForSwitch ? "Main did not finish switching within 30 seconds." : "Connection lost. Input released.");
                 }
                 waitingForSwitch = false;
-                if (data[0] != 0) onPacket(data);
+                pendingBytes = Dispatch(data, pendingBytes, onPacket);
             }
         }
         finally { stop.Cancel(); Dispose(); try { await Task.WhenAll(write, pulse); } catch (OperationCanceledException) { } }

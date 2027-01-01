@@ -30,7 +30,7 @@ static class Updates
 {
     const string Repo = "hashwindofficial/1M1K";
     const string Asset = "1M1K-Setup-win-x64.exe";
-    public static readonly Version Current = new("0.2.8");
+    public static readonly Version Current = new("0.2.9");
     public static async Task<(Version Version, string Url, string Digest)> Latest(HttpClient client)
     {
         client.DefaultRequestHeaders.UserAgent.ParseAdd("1M1K/" + Current);
@@ -196,7 +196,7 @@ class MainWindow : Form
     }
     public MainWindow()
     {
-        Text = "1M1K   /   0.2.8 Preview   ·   CS2Kitchen";
+        Text = "1M1K   /   0.2.9 Preview   ·   CS2Kitchen";
         ClientSize = new Size(506, 740); MinimumSize = new Size(506, 435);
         BackColor = Night; ForeColor = Color.WhiteSmoke; Font = new Font("Segoe UI", 10);
         Padding = new Padding(25, 19, 20, 12); Controls.Add(fields);
@@ -475,7 +475,7 @@ class MainWindow : Form
     void End()
     {
         if (controlling) { controlling = false; Input.Capture(Handle, false); Cursor.Clip = Rectangle.Empty; Cursor.Show(); Cursor.Position = saved; }
-        request?.TrySetResult(false); router.Release(); session?.Cancel(); connection?.Dispose();
+        request?.TrySetResult(false); session?.Cancel(); lock (router) router.Release(); connection?.Dispose();
     }
     async Task Connect(string? notice = null)
     {
@@ -584,7 +584,7 @@ class MainWindow : Form
             }
             else { active = true; Ready(); status.Text = "Connected to " + remote.Name + ". Alt+X stops access."; }
             bool started = false;
-            await connection.Pump(msg =>
+            await Task.Run(() => link.Pump(msg =>
             {
                 if (!receiver) throw new IOException("Unexpected input.");
                 if (msg[0] == 5 && !started)
@@ -592,7 +592,7 @@ class MainWindow : Form
                     started = true;
                     if (setup.NativeAlt)
                     {
-                        transition = EnableNative();
+                        Invoke((Action)(() => { if (!token.IsCancellationRequested) transition = EnableNative(); }));
                         async Task EnableNative()
                         {
                             try
@@ -617,8 +617,8 @@ class MainWindow : Form
                     return;
                 }
                 if (!started) throw new IOException("Input outside session.");
-                router.Apply(msg);
-            }, token, waitingForSwitch: receiver);
+                lock (router) { token.ThrowIfCancellationRequested(); router.Apply(msg); }
+            }, token, waitingForSwitch: receiver));
         }
         catch (Exception e)
         {

@@ -6,6 +6,13 @@ class Checks
     {
         void Assert(bool b) { if (!b) throw new Exception("check failed"); }
         Assert(MonitorProbe.Label(0x13) == "HDMI 3");
+        var delivered = new List<byte[]>();
+        byte[] burst = [.. Input.Packet(2, 1, -2), .. Input.Packet(2, 3, 1), .. Input.Packet(3, 0, 0), .. Input.Packet(2, -4, 1), .. Input.Packet(3, 0, 1)];
+        var bytes = burst.ToArray();
+        Assert(Link.Dispatch(bytes, 41, delivered.Add) == 5);
+        Assert(delivered.Count == 3 && delivered[0].SequenceEqual(Input.Packet(2, 4, -1)) && delivered[1][0] == 3 && delivered[2].SequenceEqual(Input.Packet(2, -4, 1)));
+        Array.Copy(burst, 41, bytes, 5, 4);
+        Assert(Link.Dispatch(bytes, 9, delivered.Add) == 0 && delivered.Last().SequenceEqual(Input.Packet(3, 0, 1)));
         var caps = "vcp(02 60(0F 11 12 13) 62)";
         Assert(MonitorProbe.Inputs(caps).SequenceEqual(new uint[] { 15, 17, 18, 19 }));
         Assert(MonitorProbe.Inputs("vcp(02 62)").Length == 0);
