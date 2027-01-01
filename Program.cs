@@ -30,7 +30,7 @@ static class Updates
 {
     const string Repo = "hashwindofficial/1M1K";
     const string Asset = "1M1K-Setup-win-x64.exe";
-    public static readonly Version Current = new("0.2.6");
+    public static readonly Version Current = new("0.2.7");
     public static async Task<(Version Version, string Url, string Digest)> Latest(HttpClient client)
     {
         client.DefaultRequestHeaders.UserAgent.ParseAdd("1M1K/" + Current);
@@ -196,7 +196,7 @@ class MainWindow : Form
     }
     public MainWindow()
     {
-        Text = "1M1K   /   0.2.6 Preview   ·   CS2Kitchen";
+        Text = "1M1K   /   0.2.7 Preview   ·   CS2Kitchen";
         ClientSize = new Size(506, 740); MinimumSize = new Size(506, 435);
         BackColor = Night; ForeColor = Color.WhiteSmoke; Font = new Font("Segoe UI", 10);
         Padding = new Padding(25, 19, 20, 12); Controls.Add(fields);
@@ -336,7 +336,7 @@ class MainWindow : Form
                 return;
             }
             await Scan();
-            if (!closing && setup?.Name != null && ((receiver && setup.Alt != null) || (monitor.SelectedItem != null && source.SelectedItem != null && mainPort.SelectedItem != null))) await Dashboard();
+            if (!closing && setup?.Name != null && setup.Alt != null && (receiver || setup.Main != null)) await Dashboard();
         };
         FormClosing += (_, e) => { if (session != null || busy) { closing = true; e.Cancel = true; End(); } };
         FormClosed += (_, _) => { tray.Visible = false; tray.Dispose(); menu.Dispose(); Unregister(); MonitorProbe.Release(); identity.Dispose(); };
@@ -397,7 +397,7 @@ class MainWindow : Form
             status.Text = "Select a uniquely identifiable shared monitor."; return false;
         }
         if (a == b || b == null || (!receiver && a == null)) { status.Text = "Choose different ports for Main and Alt. On Alt you can leave Main blank."; return false; }
-        if (!receiver && a != m.Current) { status.Text = "Display the Main PC on this monitor and rescan before connecting."; return false; }
+        if (!receiver && a != m.Current && !(setup?.Model == m.Model && setup.Main == a && setup.Alt == b)) { status.Text = "Display the Main PC on this monitor and rescan before connecting."; return false; }
         try
         {
             var next = new Setup(receiver, m.Model, a, b, nickname.Text.Trim(), receiver && nativeAlt.Checked);
@@ -485,7 +485,11 @@ class MainWindow : Form
         var chosen = nearby.SelectedItem as Device;
         if (!receiver && trusted == null && chosen == null) { status.Text = "Choose an Alt PC."; return; }
         screen = monitor.SelectedItem as MonitorProbe.ScreenInfo;
-        if (!receiver && (screen == null || source.SelectedItem is not Port || screen.Current != setup!.Main))
+        // Use the configured return cable, even if Windows last saw Alt's input.
+        // MonitorProbe always checks the live input before issuing a write.
+        if (!receiver && setup?.Main is uint home && setup.Alt is uint away && home != away)
+            screen = new MonitorProbe.ScreenInfo(setup.Model, home, [home, away]);
+        else if (!receiver)
         {
             status.Text = "Select the Main input and rescan in Edit setup."; return;
         }
@@ -593,7 +597,12 @@ class MainWindow : Form
                         {
                             try
                             {
-                                display = await Task.Run(() => new DisplaySession(setup.Model));
+                                // HDMI handoff can temporarily remove the display from Windows.
+                                for (int attempt = 0; ; attempt++)
+                                {
+                                    try { display = await Task.Run(() => new DisplaySession(setup.Model)); break; }
+                                    catch (Exception) when (attempt < 12 && !token.IsCancellationRequested) { await Task.Delay(400, token); }
+                                }
                                 if (token.IsCancellationRequested) return;
                                 await Task.Run(display.Start);
                                 status.Text = "Sharing input   /   " + DisplaySession.State();

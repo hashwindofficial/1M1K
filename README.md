@@ -46,7 +46,7 @@ The repository allowlist intentionally excludes builds, traces, keys, settings a
 
 First pairing allows five minutes to compare the codes. Only accept on Alt when both codes match. If the countdown expires, reconnect from Main for a fresh code.
 
-Download [Setup for Windows 11 x64](https://github.com/hashwindofficial/1M1K/releases/download/v0.2.6-preview/1M1K-Setup-win-x64.exe) on both PCs, or use the standalone executable from [Releases](https://github.com/hashwindofficial/1M1K/releases). Both builds are unsigned previews. The installer includes the runtime and pairing guide. To rebuild, place Setup.iss and README.md beside the published OneMouse.exe and compile Setup.iss with Inno Setup 6.
+Download [Setup for Windows 11 x64](https://github.com/hashwindofficial/1M1K/releases/download/v0.2.7-preview/1M1K-Setup-win-x64.exe) on both PCs, or use the standalone executable from [Releases](https://github.com/hashwindofficial/1M1K/releases). Both builds are unsigned previews. The installer includes the runtime and pairing guide. To rebuild, place Setup.iss and README.md beside the published OneMouse.exe and compile Setup.iss with Inno Setup 6.
 
 Use Update on either PC to check GitHub for new releases, including previews. After confirmation the app checks the installer against the GitHub SHA-256 digest before starting setup. No background checks run.
 
