@@ -42,7 +42,8 @@ class Checks
             if (!known) { await Task.Delay(delayMs, timeout.Token); Assert(!pending.IsCompleted); }
             await Task.WhenAll(pending, b.Confirm(true, timeout.Token));
             var packet = Input.Packet(2, 5, -8); bool read = false;
-            var receive = b.Pump(m => { read = m.SequenceEqual(packet); timeout.Cancel(); }, timeout.Token);
+            var receive = b.Pump(m => { read = m.SequenceEqual(packet); timeout.Cancel(); }, timeout.Token, waitingForSwitch: known);
+            if (known) { await Task.Delay(4500); Assert(!receive.IsCompleted); }
             var send = a.Pump(_ => throw new Exception(), timeout.Token);
             a.Send(packet);
             try { await Task.WhenAll(receive, send); } catch (Exception) when (read) { }

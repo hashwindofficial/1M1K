@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Drawing;
@@ -25,8 +26,75 @@ sealed class ActionButton : Button
         TextRenderer.DrawText(g, Text.Replace("&&", "&"), Font, ClientRectangle, Enabled ? ForeColor : Color.DarkGray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }
 }
+static class Updates
+{
+    const string Repo = "hashwindofficial/1M1K";
+    const string Asset = "1M1K-Setup-win-x64.exe";
+    public static readonly Version Current = new("0.2.3");
+    public static async Task<(Version Version, string Url, string Digest)> Latest(HttpClient client)
+    {
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("1M1K/" + Current);
+        using var doc = JsonDocument.Parse(await client.GetStringAsync($"https://api.github.com/repos/{Repo}/releases?per_page=100"));
+        var choices = new List<(Version Version, string Url, string Digest)>();
+        foreach (var release in doc.RootElement.EnumerateArray())
+        {
+            if (release.GetProperty("draft").GetBoolean()) continue;
+            var tag = release.GetProperty("tag_name").GetString() ?? "";
+            if (!System.Text.RegularExpressions.Regex.IsMatch(tag, @"^v[0-9]+\.[0-9]+\.[0-9]+(-preview)?$") ||
+                !Version.TryParse(tag[1..].Split('-')[0], out var v)) continue;
+            var url = $"https://github.com/{Repo}/releases/download/{tag}/{Asset}";
+            foreach (var file in release.GetProperty("assets").EnumerateArray())
+                if (file.GetProperty("browser_download_url").GetString() == url && file.TryGetProperty("digest", out var digest)
+                    && digest.GetString() is string hash && hash.StartsWith("sha256:"))
+                    choices.Add((v, url, hash));
+        }
+        if (choices.Count == 0) throw new IOException("No verified installer available.");
+        return choices.OrderByDescending(x => x.Version).First();
+    }
+    public static async Task<string> Download(HttpClient client, string url, string digest)
+    {
+        var path = Path.Combine(Directory.CreateTempSubdirectory("1M1K-").FullName, Asset);
+        try
+        {
+            await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, true);
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+            using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            await response.Content.CopyToAsync(file, limit.Token);
+            file.Position = 0;
+            var sha = await System.Security.Cryptography.SHA256.HashDataAsync(file, limit.Token);
+            if (!string.Equals("sha256:" + Convert.ToHexString(sha), digest, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Installer checksum mismatch.");
+            return path;
+        }
+        catch { File.Delete(path); throw; }
+    }
+}
 class MainWindow : Form
 {
+    readonly ActionButton update = new();
+    bool updating;
+    bool CanUpdate => !active && !busy && !closing && request == null && (session == null || receiver);
+    async Task UpdateApp()
+    {
+        if (updating || !CanUpdate) return;
+        updating = true; update.Enabled = false; update.Text = "Checking";
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(4) };
+            var release = await Updates.Latest(client);
+            if (IsDisposed || !CanUpdate) return;
+            if (release.Version <= Updates.Current) { MessageBox.Show(this, "You have the latest setup.", "1M1K"); return; }
+            if (MessageBox.Show(this, $"Download and run 1M1K {release.Version} from GitHub? Setup will close this app. Preview installers are unsigned.", "Update 1M1K", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes || !CanUpdate) return;
+            update.Text = "Loading";
+            var path = await Updates.Download(client, release.Url, release.Digest);
+            if (IsDisposed || !CanUpdate) { File.Delete(path); return; }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            Close();
+        }
+        catch (Exception ex) { if (!IsDisposed) MessageBox.Show(this, ex.Message, "Update failed"); }
+        finally { updating = false; if (!IsDisposed) { update.Text = "Update"; update.Enabled = CanUpdate; } }
+    }
     readonly ComboBox mainPort = Picker();
     readonly ActionButton save = new() { Text = "Save setup", Height = 34 };
     record Setup(bool IsAlt, string Model, uint? Main, uint? Alt, string? Name = null);
@@ -75,13 +143,24 @@ class MainWindow : Form
     [STAThread]
     static void Main(string[] args)
     {
+        if (args.Contains("--check-update"))
+        {
+            using var client = new HttpClient();
+            var latest = Updates.Latest(client).GetAwaiter().GetResult();
+            Console.WriteLine(latest.Version);
+            var path = Updates.Download(client, latest.Url, latest.Digest).GetAwaiter().GetResult();
+            File.Delete(path);
+            return;
+        }
         if (args.Contains("--check-delay")) { Checks.Run(65000).GetAwaiter().GetResult(); return; }
         if (args.Contains("--check")) { Checks.Run().GetAwaiter().GetResult(); return; }
         ApplicationConfiguration.Initialize();
         if (args.Contains("--check-display"))
         {
             using var view = new MainWindow();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var screens = MonitorProbe.Scan();
+            Console.WriteLine($"Scan {clock.ElapsedMilliseconds} ms");
             if (screens.Count == 0) throw new IOException("No displays");
             view.monitor.Items.AddRange(screens.ToArray());
             foreach (var m in screens)
@@ -89,6 +168,12 @@ class MainWindow : Form
                 view.monitor.SelectedItem = m;
                 if (view.mainPort.Items.Count != m.Sources.Length || view.source.Items.Count != m.Sources.Length) throw new IOException("Source list mismatch");
                 Console.WriteLine(m);
+                if (screens.Count(x => x.Model == m.Model) == 1)
+                {
+                    clock.Restart();
+                    var current = MonitorProbe.Scan(m.Model, m.Current, m.Current);
+                    Console.WriteLine($"Input check {clock.ElapsedMilliseconds} ms");
+                }
             }
             if (view.setup != null)
             {
@@ -103,7 +188,7 @@ class MainWindow : Form
     }
     public MainWindow()
     {
-        Text = "1M1K   /   0.2.2 Preview   ·   CS2Kitchen";
+        Text = "1M1K   /   0.2.3 Preview   ·   CS2Kitchen";
         ClientSize = new Size(506, 740); MinimumSize = new Size(506, 435);
         BackColor = Night; ForeColor = Color.WhiteSmoke; Font = new Font("Segoe UI", 10);
         Padding = new Padding(25, 19, 20, 12); Controls.Add(fields);
@@ -140,11 +225,16 @@ class MainWindow : Form
             e.Graphics.FillRectangle(gradient, banner.ClientRectangle);
             using var logo = new Font("Bahnschrift Condensed", 22, FontStyle.Bold);
             using var legend = new Font("Segoe UI Semibold", 10);
-            var bounds = Rectangle.Inflate(banner.ClientRectangle, -16, 0);
+            var bounds = Rectangle.Inflate(banner.ClientRectangle, -16, 0); bounds.Width -= update.Width + 12;
             TextRenderer.DrawText(e.Graphics, "1M1K", logo, bounds, Night, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
             TextRenderer.DrawText(e.Graphics, "SWITCH     ALT  +  X", legend, bounds, Night, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         };
         Row(fields, banner, 60);
+        Style(update, "Update");
+        update.Bounds = new Rectangle(320, 11, 102, 38);
+        update.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        banner.Controls.Add(update);
+        update.Click += async (_, _) => await UpdateApp();
         headline.Font = new Font("Segoe UI Semibold", 18); headline.TextAlign = ContentAlignment.MiddleLeft; Row(fields, headline, 44);
         summary.ForeColor = Color.FromArgb(215, 203, 190); Row(fields, summary, 42);
         status.Padding = new Padding(12, 8, 12, 6);
@@ -218,7 +308,7 @@ class MainWindow : Form
             if (!closing && setup?.Name != null && ((receiver && setup.Alt != null) || (monitor.SelectedItem != null && source.SelectedItem != null && mainPort.SelectedItem != null))) await Dashboard();
         };
         FormClosing += (_, e) => { if (session != null || busy) { closing = true; e.Cancel = true; End(); } };
-        FormClosed += (_, _) => { Unregister(); identity.Dispose(); };
+        FormClosed += (_, _) => { Unregister(); MonitorProbe.Release(); identity.Dispose(); };
         Ready();
     }
     void Unregister() { if (registered) Input.UnregisterHotKey(Handle, 1); registered = false; }
@@ -292,6 +382,7 @@ class MainWindow : Form
     void Ready()
     {
         bool idle = session == null && !busy;
+        update.Enabled = !updating && CanUpdate;
         digits.Visible = digits.Text.Length > 0;
         if (WindowState == FormWindowState.Normal)
         {
@@ -430,7 +521,7 @@ class MainWindow : Form
             connection = link;
             if (!receiver)
             {
-                await Switch(); if (!controlling) return;
+                await Switch(); if (!controlling) { result = status.Text; return; }
             }
             else { active = true; Ready(); status.Text = "Connected to " + remote.Name + ". Alt+X stops access."; }
             bool started = false;
@@ -440,7 +531,7 @@ class MainWindow : Form
                 if (msg[0] == 5) { started = true; return; }
                 if (!started) throw new IOException("Input outside session.");
                 router.Apply(msg);
-            }, token);
+            }, token, waitingForSwitch: receiver);
         }
         catch (Exception e)
         {

@@ -24,7 +24,36 @@ public class MonitorProbe
         uint[] ids = Regex.Matches(raw, @"(?i)\b[a-f0-9]{2}\b").Select(x => Convert.ToUInt32(x.Value, 16)).Distinct().ToArray();
         return ids;
     }
+    // Keep the original physical monitor handles, never an enumeration index across scans.
+    static readonly object gate = new();
+    static List<Physical[]> retained = new();
+    static Dictionary<string, (IntPtr Handle, uint[] Sources)> displays = new();
+    public static void Release()
+    {
+        lock (gate)
+        {
+            displays.Clear();
+            foreach (var group in retained) DestroyPhysicalMonitors((uint)group.Length, group);
+            retained.Clear();
+        }
+    }
     public static List<ScreenInfo> Scan(string? target = null, uint? expected = null, uint? next = null)
+    {
+        lock (gate)
+        {
+            if (target != null && displays.TryGetValue(target, out var cached)
+                && GetVCPFeatureAndVCPFeatureReply(cached.Handle, 0x60, out _, out uint current, out _))
+            {
+                if (next == null || !cached.Sources.Contains(next.Value) || (current != expected && current != next))
+                    throw new IOException("Source changed. Rescan before switching.");
+                if (current == next || SetVCPFeature(cached.Handle, 0x60, next.Value))
+                    return [new ScreenInfo(target, next.Value, cached.Sources)];
+            }
+            Release();
+            return FullScan(target, expected, next);
+        }
+    }
+    static List<ScreenInfo> FullScan(string? target = null, uint? expected = null, uint? next = null)
     {
         var result = new List<ScreenInfo>();
         var handles = new List<IntPtr>();
@@ -51,6 +80,11 @@ public class MonitorProbe
                 return true;
             }, IntPtr.Zero);
             if (!ok) throw new IOException("Monitor scan failed.");
+            foreach (var item in result)
+                if (result.Count(x => x.Model == item.Model) == 1)
+                    displays.Add(item.Model, (handles[result.IndexOf(item)], item.Sources));
+            retained = sets;
+            sets = new();
             if (target != null)
             {
                 var matches = result.Where(x => x.Model == target).ToList();

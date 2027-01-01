@@ -88,7 +88,7 @@ sealed class Link : IDisposable
     {
         if (!queue.Writer.TryWrite(packet)) Dispose();
     }
-    public async Task Pump(Action<byte[]> onPacket, CancellationToken token)
+    public async Task Pump(Action<byte[]> onPacket, CancellationToken token, bool waitingForSwitch = false)
     {
         if (!verified) throw new AuthenticationException();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -106,8 +106,14 @@ sealed class Link : IDisposable
             while (true)
             {
                 var data = new byte[9];
-                stop.CancelAfter(3000);
-                await stream.ReadExactlyAsync(data, stop.Token);
+                // Main scans DDC and changes input before its first packet.
+                stop.CancelAfter(waitingForSwitch ? 30000 : 3000);
+                try { await stream.ReadExactlyAsync(data, stop.Token); }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested && stop.IsCancellationRequested)
+                {
+                    throw new IOException(waitingForSwitch ? "Main did not finish switching within 30 seconds." : "Connection lost. Input released.");
+                }
+                waitingForSwitch = false;
                 if (data[0] != 0) onPacket(data);
             }
         }
