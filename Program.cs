@@ -4,16 +4,37 @@ using System.Text.Json;
 using System.Drawing;
 using System.Security.Cryptography.X509Certificates;
 
+sealed class ActionButton : Button
+{
+    bool hover, pressed;
+    protected override void OnMouseEnter(EventArgs e) { hover = true; base.OnMouseEnter(e); Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { hover = pressed = false; base.OnMouseLeave(e); Invalidate(); }
+    protected override void OnMouseDown(MouseEventArgs e) { pressed = true; base.OnMouseDown(e); Invalidate(); }
+    protected override void OnMouseUp(MouseEventArgs e) { pressed = false; base.OnMouseUp(e); Invalidate(); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? Color.Black);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var rect = new RectangleF(1, 1, Width - 2, Height - 2);
+        var radius = new SizeF(9, 9);
+        using var fill = new SolidBrush(!Enabled ? Color.FromArgb(40, 38, 36) : pressed ? FlatAppearance.MouseDownBackColor : hover ? FlatAppearance.MouseOverBackColor : BackColor);
+        g.FillRoundedRectangle(fill, rect, radius);
+        using var edge = new Pen(Focused && ShowFocusCues ? Color.White : Color.FromArgb(38, Color.White), 1);
+        g.DrawRoundedRectangle(edge, rect, radius);
+        TextRenderer.DrawText(g, Text.Replace("&&", "&"), Font, ClientRectangle, Enabled ? ForeColor : Color.DarkGray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+    }
+}
 class MainWindow : Form
 {
     readonly ComboBox mainPort = Picker();
-    readonly Button save = new() { Text = "Save setup", Height = 34 };
+    readonly ActionButton save = new() { Text = "Save setup", Height = 34 };
     record Setup(bool IsAlt, string Model, uint? Main, uint? Alt, string? Name = null);
     static string Config => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "1M1K", "setup.json");
     Setup? setup;
     readonly ComboBox role = Picker(), nearby = Picker(), monitor = Picker(), source = Picker();
     readonly TextBox nickname = new() { MaxLength = 24 };
-    readonly Button edit = new(), forget = new(), find = new();
+    readonly ActionButton edit = new(), forget = new(), find = new();
     readonly CheckBox startup = new() { Text = "Open 1M1K at sign-in", Height = 32 };
     readonly Label digits = new() { TextAlign = ContentAlignment.MiddleCenter, BackColor = Slate, ForeColor = Apricot, Font = new Font("Consolas", 30, FontStyle.Bold) };
     readonly Label headline = new(), summary = new(), intro = new();
@@ -26,7 +47,7 @@ class MainWindow : Form
     TaskCompletionSource<bool>? request;
     static readonly Color Apricot = Color.FromArgb(255, 183, 114), Night = Color.FromArgb(23, 22, 21), Slate = Color.FromArgb(51, 47, 44);
 
-    readonly Button start = new() { Text = "Connect" }, stop = new() { Text = "Stop" }, scan = new() { Text = "Scan displays" };
+    readonly ActionButton start = new() { Text = "Connect" }, stop = new() { Text = "Stop" }, scan = new() { Text = "Scan displays" };
     readonly Label status = new() { AutoSize = false, Height = 84, ForeColor = Color.FromArgb(224, 212, 200) };
     readonly X509Certificate2 identity = Pairing.LocalIdentity();
     readonly Input router = new();
@@ -37,7 +58,20 @@ class MainWindow : Form
     MonitorProbe.ScreenInfo? screen;
     uint dest;
     Point saved;
-    static ComboBox Picker() => new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    static ComboBox Picker()
+    {
+        var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 30, Cursor = Cursors.Hand, FlatStyle = FlatStyle.Flat };
+        box.DpiChangedAfterParent += (_, _) => box.ItemHeight = 30 * box.DeviceDpi / 96;
+        box.DrawItem += (_, e) =>
+        {
+            bool highlighted = e.State.HasFlag(DrawItemState.Selected) && !e.State.HasFlag(DrawItemState.ComboBoxEdit);
+            using var bg = new SolidBrush(highlighted ? Apricot : Slate);
+            e.Graphics.FillRectangle(bg, e.Bounds);
+            if (e.Index < 0 || e.Index >= box.Items.Count) return;
+            TextRenderer.DrawText(e.Graphics, box.GetItemText(box.Items[e.Index]), box.Font, Rectangle.Inflate(e.Bounds, -8, 0), highlighted ? Night : Color.WhiteSmoke, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        };
+        return box;
+    }
     [STAThread]
     static void Main(string[] args)
     {
@@ -69,7 +103,7 @@ class MainWindow : Form
     }
     public MainWindow()
     {
-        Text = "1M1K   /   0.2.1 Preview";
+        Text = "1M1K   /   0.2.2 Preview   ·   CS2Kitchen";
         ClientSize = new Size(506, 740); MinimumSize = new Size(506, 435);
         BackColor = Night; ForeColor = Color.WhiteSmoke; Font = new Font("Segoe UI", 10);
         Padding = new Padding(25, 19, 20, 12); Controls.Add(fields);
@@ -79,10 +113,17 @@ class MainWindow : Form
         }
         void Caption(Control panel, string text, Control control)
         {
-            Row(panel, new Label { Text = text, ForeColor = Color.FromArgb(215, 203, 190), TextAlign = ContentAlignment.BottomLeft }, 24);
+            Row(panel, new Label { Text = text, Font = new Font("Segoe UI Semibold", 10), ForeColor = Color.FromArgb(215, 203, 190), TextAlign = ContentAlignment.BottomLeft }, 24);
             control.BackColor = Slate; control.ForeColor = Color.White;
             if (control is ComboBox combo) combo.FlatStyle = FlatStyle.Flat;
-            control.Font = new Font("Segoe UI", 11); Row(panel, control, 34);
+            control.Font = new Font("Segoe UI", 11); if (control == nickname)
+            {
+                var holder = new Panel { BackColor = Slate, Padding = new Padding(10, 8, 10, 6) };
+                nickname.Dock = DockStyle.Fill;
+                holder.Controls.Add(nickname);
+                Row(panel, holder, 38);
+            }
+            else Row(panel, control, 38);
         }
         void Style(Button b, string title, bool primary = false)
         {
@@ -90,7 +131,7 @@ class MainWindow : Form
             b.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(255, 205, 158) : Color.FromArgb(73, 64, 57);
             b.FlatAppearance.MouseDownBackColor = primary ? Color.SandyBrown : Color.FromArgb(86, 70, 55);
             b.Text = title; b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0;
-            b.BackColor = primary ? Apricot : Slate; b.ForeColor = primary ? Night : Color.WhiteSmoke; b.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+            b.BackColor = primary ? Apricot : Slate; b.ForeColor = primary ? Night : Color.WhiteSmoke; b.Font = new Font("Segoe UI Semibold", 11);
         }
         var banner = new Panel();
         banner.Paint += (_, e) =>
@@ -98,7 +139,7 @@ class MainWindow : Form
             using var gradient = new System.Drawing.Drawing2D.LinearGradientBrush(banner.ClientRectangle, Color.FromArgb(250, 229, 205), Apricot, 12f);
             e.Graphics.FillRectangle(gradient, banner.ClientRectangle);
             using var logo = new Font("Bahnschrift Condensed", 22, FontStyle.Bold);
-            using var legend = new Font("Segoe UI", 9, FontStyle.Bold);
+            using var legend = new Font("Segoe UI Semibold", 10);
             var bounds = Rectangle.Inflate(banner.ClientRectangle, -16, 0);
             TextRenderer.DrawText(e.Graphics, "1M1K", logo, bounds, Night, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
             TextRenderer.DrawText(e.Graphics, "SWITCH     ALT  +  X", legend, bounds, Night, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
@@ -109,7 +150,7 @@ class MainWindow : Form
         status.Padding = new Padding(12, 8, 12, 6);
         status.BackColor = Color.FromArgb(36, 33, 30);
         status.TextAlign = ContentAlignment.MiddleLeft;
-        nickname.BorderStyle = BorderStyle.FixedSingle;
+        nickname.BorderStyle = BorderStyle.None;
         fields.Controls.Add(configPage);
         Caption(configPage, "Device name", nickname);
         Caption(configPage, "This PC", role);
@@ -117,12 +158,12 @@ class MainWindow : Form
         Caption(configPage, "Shared display  /  active input", monitor);
         Caption(configPage, "Main PC cable", mainPort); Caption(configPage, "Alt PC cable", source);
         Row(configPage, startup, 29);
-        var configActions = new FlowLayoutPanel { Margin = Padding.Empty }; Row(configPage, configActions, 52, 446);
-        Style(scan, "Rescan"); Style(save, "Save & continue", true);
-        Row(configActions, scan, 42, 124); Row(configActions, save, 42, 300);
+        var configActions = new FlowLayoutPanel { WrapContents = false }; Row(configPage, configActions, 58, 436);
+        Style(scan, "Rescan"); Style(save, "Save and continue", true);
+        Row(configActions, scan, 46, 128); Row(configActions, save, 46, 296);
         fields.Controls.Add(pairPage);
         intro.ForeColor = Apricot; intro.Font = new Font("Segoe UI Semibold", 11); Row(pairPage, intro, 36); Row(pairPage, digits, 78);
-        nearby.Font = new Font("Segoe UI", 12); nearby.FlatStyle = FlatStyle.Flat; nearby.BackColor = Slate; nearby.ForeColor = Color.White;
+        nearby.Font = new Font("Segoe UI", 11); nearby.FlatStyle = FlatStyle.Flat; nearby.BackColor = Slate; nearby.ForeColor = Color.White;
         Row(pairPage, nearby, 38);
         Style(find, "Refresh nearby PCs"); Row(pairPage, find, 36);
         Style(start, "Connect", true); Row(pairPage, start, 52);
@@ -254,7 +295,7 @@ class MainWindow : Form
         digits.Visible = digits.Text.Length > 0;
         if (WindowState == FormWindowState.Normal)
         {
-            int target = editing ? 740 : digits.Text.Length > 0 ? 540 : receiver && session != null && trusted == null ? 445 : !receiver && trusted == null ? 550 : 505;
+            int target = editing ? 770 : digits.Text.Length > 0 ? 540 : receiver && session != null && trusted == null ? 445 : !receiver && trusted == null ? 550 : 505;
             ClientSize = new Size(ClientSize.Width, Math.Min(Screen.FromControl(this).WorkingArea.Height - 60, target * DeviceDpi / 96));
         }
         configPage.Visible = editing; pairPage.Visible = !editing;
