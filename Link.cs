@@ -41,7 +41,14 @@ sealed class Link : IDisposable
     bool verified;
     readonly TcpClient tcp;
     readonly SslStream stream;
-    readonly Channel<byte[]> queue = Channel.CreateBounded<byte[]>(2048);
+    sealed record Pending(byte[] Bytes)
+    {
+        public long Updated = System.Diagnostics.Stopwatch.GetTimestamp();
+    }
+    readonly Channel<Pending> queue = Channel.CreateBounded<Pending>(256);
+    readonly object gate = new();
+    Pending? motion;
+    static bool Stale(Pending p) => System.Diagnostics.Stopwatch.GetElapsedTime(p.Updated).TotalMilliseconds > 16;
     public Link(TcpClient client, string? secret)
     {
         expected = secret; tcp = client; tcp.NoDelay = true;
@@ -86,7 +93,27 @@ sealed class Link : IDisposable
        => await Pairing.Compare(stream, alt, name, known, token);
     public void Send(byte[] packet)
     {
-        if (!queue.Writer.TryWrite(packet)) Dispose();
+        lock (gate)
+        {
+            if (packet[0] == 2 && motion != null)
+            {
+                var old = motion.Bytes;
+                bool stale = Stale(motion);
+                int x = BitConverter.ToInt32(packet, 1) + (stale ? 0 : BitConverter.ToInt32(old, 1));
+                int y = BitConverter.ToInt32(packet, 5) + (stale ? 0 : BitConverter.ToInt32(old, 5));
+                if (x is >= -65535 and <= 65535 && y is >= -65535 and <= 65535)
+                {
+                    BitConverter.TryWriteBytes(old.AsSpan(1), x);
+                    BitConverter.TryWriteBytes(old.AsSpan(5), y);
+                    motion.Updated = System.Diagnostics.Stopwatch.GetTimestamp();
+                    return;
+                }
+            }
+            var next = new Pending(packet);
+            if (queue.Writer.TryWrite(next)) { motion = packet[0] == 2 ? next : null; return; }
+            if (packet[0] == 2) return;
+        }
+        Dispose();
     }
     public async Task Pump(Action<byte[]> onPacket, CancellationToken token, bool waitingForSwitch = false)
     {
@@ -94,7 +121,15 @@ sealed class Link : IDisposable
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var write = Task.Run(async () =>
         {
-            await foreach (var msg in queue.Reader.ReadAllAsync(stop.Token)) await stream.WriteAsync(msg, stop.Token);
+            await foreach (var msg in queue.Reader.ReadAllAsync(stop.Token))
+            {
+                lock (gate)
+                {
+                    if (ReferenceEquals(msg, motion)) motion = null;
+                    if (msg.Bytes[0] == 2 && Stale(msg)) continue;
+                }
+                await stream.WriteAsync(msg.Bytes, stop.Token);
+            }
         }, stop.Token);
         var pulse = Task.Run(async () =>
         {

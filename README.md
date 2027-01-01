@@ -46,10 +46,12 @@ The repository allowlist intentionally excludes builds, traces, keys, settings a
 
 First pairing allows five minutes to compare the codes. Only accept on Alt when both codes match. If the countdown expires, reconnect from Main for a fresh code.
 
-Download [Setup for Windows 11 x64](https://github.com/hashwindofficial/1M1K/releases/download/v0.2.5-preview/1M1K-Setup-win-x64.exe) on both PCs, or use the standalone executable from [Releases](https://github.com/hashwindofficial/1M1K/releases). Both builds are unsigned previews. The installer includes the runtime and pairing guide. To rebuild, place Setup.iss and README.md beside the published OneMouse.exe and compile Setup.iss with Inno Setup 6.
+Download [Setup for Windows 11 x64](https://github.com/hashwindofficial/1M1K/releases/download/v0.2.6-preview/1M1K-Setup-win-x64.exe) on both PCs, or use the standalone executable from [Releases](https://github.com/hashwindofficial/1M1K/releases). Both builds are unsigned previews. The installer includes the runtime and pairing guide. To rebuild, place Setup.iss and README.md beside the published OneMouse.exe and compile Setup.iss with Inno Setup 6.
 
 Use Update on either PC to check GitHub for new releases, including previews. After confirmation the app checks the installer against the GitHub SHA-256 digest before starting setup. No background checks run.
 
 Minimize to hide 1M1K in the Windows notification area. Double-click the tray icon to reopen, or right-click for Open and Exit. Alt+X remains available while paired. Main opens during input sharing for foreground capture. Closing the window exits.
 
-On Alt, enable the native shared display option in Edit setup for two mirrored monitors. When sharing starts Windows temporarily selects its external display. If the model differs, 1M1K tries to restore the previous layout. Return or disconnect restores mirroring. After an unexpected process exit, use Windows + P and choose Duplicate. Setup caches display choices locally and verifies Main before use.
+On Alt, enable the native shared display option in Edit setup for two mirrored monitors or a single active shared display. The app requests the highest advertised progressive refresh rate at native resolution. When sharing starts Windows temporarily selects its external display. If the model differs, 1M1K tries to restore the previous layout. Return or disconnect restores the previous layout. After an unexpected process exit, use Windows + P and choose Duplicate. Setup caches display choices locally and verifies Main before use.
+
+Consecutive pending mouse deltas are combined before transmission. Movement waiting more than 16 ms without a fresh sample is skipped. Buttons and keys stay ordered. TCP can still retransmit data already sent. Local --check timing excludes hardware, Wi-Fi, Windows input injection and rendering.

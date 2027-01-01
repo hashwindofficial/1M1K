@@ -41,6 +41,34 @@ class Checks
             var pending = a.Confirm(true, timeout.Token);
             if (!known) { await Task.Delay(delayMs, timeout.Token); Assert(!pending.IsCompleted); }
             await Task.WhenAll(pending, b.Confirm(true, timeout.Token));
+            if (!known)
+            {
+                var inbox = System.Threading.Channels.Channel.CreateUnbounded<byte[]>();
+                var reader = b.Pump(m => inbox.Writer.TryWrite(m), timeout.Token);
+                a.Send(Input.Packet(2, 99, 99));
+                await Task.Delay(40);
+                a.Send(Input.Packet(2, 1, -1));
+                a.Send(Input.Packet(2, 2, -3));
+                a.Send(Input.Packet(3, 0, 0));
+                a.Send(Input.Packet(2, -2, 2));
+                a.Send(Input.Packet(3, 0, 1));
+                var writer = a.Pump(_ => throw new Exception(), timeout.Token);
+                foreach (var expected in new[] { Input.Packet(2, 3, -4), Input.Packet(3, 0, 0), Input.Packet(2, -2, 2), Input.Packet(3, 0, 1) })
+                    Assert((await inbox.Reader.ReadAsync(timeout.Token)).SequenceEqual(expected));
+                var times = new List<double>();
+                for (int i = 0; i < 550; i++)
+                {
+                    var start = System.Diagnostics.Stopwatch.GetTimestamp();
+                    a.Send(Input.Packet(2, 1, 1));
+                    await inbox.Reader.ReadAsync(timeout.Token);
+                    if (i >= 50) times.Add(System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                }
+                times.Sort();
+                Console.WriteLine($"Local TLS handoff (500 samples) median {times[249]:F3} ms, p95 {times[474]:F3} ms");
+                timeout.Cancel();
+                try { await Task.WhenAll(reader, writer); } catch (Exception) when (timeout.IsCancellationRequested) { }
+                continue;
+            }
             var packet = Input.Packet(2, 5, -8); bool read = false;
             var receive = b.Pump(m => { read = m.SequenceEqual(packet); timeout.Cancel(); }, timeout.Token, waitingForSwitch: known);
             if (known) { await Task.Delay(4500); Assert(!receive.IsCompleted); }

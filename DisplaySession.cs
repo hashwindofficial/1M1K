@@ -51,8 +51,8 @@ internal sealed class DisplaySession : IDisposable
     public DisplaySession(string model)
     {
         (original, modes) = Read();
-        if (original.Length != 2 || original[0].SourceAdapter != original[1].SourceAdapter || original[0].SourceId != original[1].SourceId)
-            throw new IOException("Native mode requires two duplicated displays.");
+        if (original.Length != 1 && (original.Length != 2 || original[0].SourceAdapter != original[1].SourceAdapter || original[0].SourceId != original[1].SourceId))
+            throw new IOException("Native mode requires a single shared display or two duplicated displays.");
         target = original.Single(p => Name(p).Split(' ').Last().Equals(model, StringComparison.OrdinalIgnoreCase));
         modelName = Name(target);
         var preferred = Info(target, 3);
@@ -76,27 +76,43 @@ internal sealed class DisplaySession : IDisposable
     {
         // Windows can assign a virtual target ID while mirroring. Recheck the
         // physical model after the topology change before continuing.
-        changed = true;
-        Check(SetDisplayConfig(0, null!, 0, null!, 0x80 | 8));
+        if (original.Length == 2)
+        {
+            changed = true;
+            Check(SetDisplayConfig(0, null!, 0, null!, 0x80 | 8));
+            System.Threading.Thread.Sleep(850);
+        }
         var now = Read().Item1.Single();
         if (Name(now) != modelName || now.TargetAdapterLow != target.TargetAdapterLow || now.TargetAdapterHigh != target.TargetAdapterHigh)
             throw new IOException("Windows selected another display.");
         var current = Settings(-1);
-        if (Width(current) == width && Height(current) == height) return;
-        BitConverter.GetBytes(0x180000).CopyTo(current, 72);
+        var hz = 0;
+        for (int index = 0; ; index++)
+        {
+            var mode = Settings(index);
+            if (mode.Length == 0) break;
+            if (Width(mode) == width && Height(mode) == height && BitConverter.ToInt32(mode, 168) == 32 &&
+                (BitConverter.ToInt32(mode, 180) & 2) == 0) hz = Math.Max(hz, Rate(mode));
+        }
+        if (hz == 0) throw new IOException("Native mode unavailable.");
+        if (Width(current) == width && Height(current) == height && Rate(current) >= hz) return;
+        BitConverter.GetBytes(0x580000).CopyTo(current, 72);
         BitConverter.GetBytes(width).CopyTo(current, 172);
         BitConverter.GetBytes(height).CopyTo(current, 176);
+        BitConverter.GetBytes(hz).CopyTo(current, 184);
         Check(ChangeDisplaySettingsEx(null!, current, IntPtr.Zero, 2, IntPtr.Zero));
+        changed = true;
         Check(ChangeDisplaySettingsEx(null!, current, IntPtr.Zero, 4, IntPtr.Zero));
+        System.Threading.Thread.Sleep(500);
         current = Settings(-1);
-        if (Width(current) != width || Height(current) != height) throw new IOException("Native mode unavailable.");
+        if (Width(current) != width || Height(current) != height || Rate(current) != hz) throw new IOException("Native refresh rate unavailable.");
     }
     public void Dispose()
     {
         if (!changed) return;
         int result = SetDisplayConfig((uint)original.Length, original, (uint)modes.Length, modes, 0x40 | 0x80);
         if (result != 0) result = SetDisplayConfig((uint)original.Length, original, (uint)modes.Length, modes, 0x40 | 0x80 | 0x400);
-        if (result != 0) Check(SetDisplayConfig(0, null!, 0, null!, 0x80 | 2));
+        if (result != 0) Check(SetDisplayConfig(0, null!, 0, null!, original.Length == 1 ? 0x88u : 0x82u));
         changed = false;
     }
 }
