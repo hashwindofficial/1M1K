@@ -1,0 +1,24 @@
+[Setup]
+AppId=OneMouseOneKeyboard.Preview
+AppName=1M1K
+AppVersion=0.1.0
+AppPublisher=hashwindofficial
+AppPublisherURL=https://github.com/hashwindofficial/1M1K
+DefaultDirName={localappdata}\Programs\1M1K
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+MinVersion=10.0.22000
+DisableProgramGroupPage=yes
+UninstallDisplayIcon={app}\OneMouse.exe
+OutputBaseFilename=1M1K-Setup-win-x64
+WizardStyle=modern
+Compression=lzma/fast
+SolidCompression=yes
+[Files]
+Source: "OneMouse.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "README.md"; DestDir: "{app}"; DestName: "Pairing guide.txt"; Flags: ignoreversion
+[Icons]
+Name: "{userprograms}\1M1K"; Filename: "{app}\OneMouse.exe"
+Name: "{userdesktop}\1M1K"; Filename: "{app}\OneMouse.exe"
+[Run]
+Filename: "{app}\OneMouse.exe"; Description: "Open 1M1K"; Flags: nowait postinstall skipifsilent
