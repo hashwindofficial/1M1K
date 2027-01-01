@@ -67,6 +67,76 @@ internal sealed class DisplaySession : IDisposable
     static int Width(byte[] d) => BitConverter.ToInt32(d, 172);
     static int Height(byte[] d) => BitConverter.ToInt32(d, 176);
     static int Rate(byte[] d) => BitConverter.ToInt32(d, 184);
+    static string Device(PathInfo p)
+    {
+        var data = new byte[84];
+        uint[] header = { 1, 84, (uint)p.SourceAdapter, (uint)(p.SourceAdapter >> 32), p.SourceId };
+        Buffer.BlockCopy(header, 0, data, 0, 20);
+        Check(DisplayConfigGetDeviceInfo(data));
+        return System.Text.Encoding.Unicode.GetString(data, 20, 64).TrimEnd((char)0);
+    }
+    static double Frequency(PathInfo p) => p.Denominator == 0 ? 0 : (double)p.Numerator / p.Denominator;
+    internal static bool NeedsBoost(double current, int maximum) => maximum > 0 && current > 0 && current + 1 < maximum;
+    public static string Boost(string model, bool apply = true)
+    {
+        var (paths, modes) = Read();
+        var match = paths.Single(p => Name(p).Split(' ').Last().Equals(model, StringComparison.OrdinalIgnoreCase));
+        var device = Device(match);
+        byte[] ModeAt(int i)
+        {
+            var d = new byte[220]; d[68] = 220;
+            return EnumDisplaySettings(device, i, d) ? d : Array.Empty<byte>();
+        }
+        var current = ModeAt(-1);
+        if (current.Length == 0) throw new IOException("Display mode unavailable.");
+        int max = 0;
+        for (int i = 0; ; i++)
+        {
+            var mode = ModeAt(i);
+            if (mode.Length == 0) break;
+            if (Width(mode) == Width(current) && Height(mode) == Height(current) && BitConverter.ToInt32(mode, 168) == BitConverter.ToInt32(current, 168) && (BitConverter.ToInt32(mode, 180) & 2) == 0)
+                max = Math.Max(max, Rate(mode));
+        }
+        // Keep every other target's mode and the source layout intact.
+        var originalPaths = (PathInfo[])paths.Clone();
+        bool change = false;
+        for (int i = 0; i < paths.Length; i++)
+        {
+            ref var path = ref paths[i];
+            if (path.SourceAdapter != match.SourceAdapter || path.SourceId != match.SourceId || !NeedsBoost(Frequency(path), max)) continue;
+            path.TargetMode = uint.MaxValue;
+            path.Numerator = (uint)max; path.Denominator = 1; path.ScanLine = 1;
+            change = true;
+        }
+        if (change && apply)
+        {
+            const uint supplied = 0x440, validate = 0x20, commit = 0x80;
+            Check(SetDisplayConfig((uint)paths.Length, paths, (uint)modes.Length, modes, supplied | validate));
+            Check(SetDisplayConfig((uint)paths.Length, paths, (uint)modes.Length, modes, supplied | commit));
+            try
+            {
+                System.Threading.Thread.Sleep(350);
+                var live = Read().Item1;
+                foreach (var before in originalPaths)
+                {
+                    var after = live.Single(t => t.TargetAdapterLow == before.TargetAdapterLow && t.TargetAdapterHigh == before.TargetAdapterHigh && t.TargetId == before.TargetId);
+                    if (after.SourceId != before.SourceId || Frequency(after) + 1 < Frequency(before)) throw new IOException("Display layout changed.");
+                }
+                var applied = ModeAt(-1);
+                if (Width(applied) != Width(current) || Height(applied) != Height(current) ||
+                    live.Any(t => t.SourceAdapter == match.SourceAdapter && t.SourceId == match.SourceId && (Frequency(t) <= 0 || NeedsBoost(Frequency(t), max))))
+                    throw new IOException("Requested refresh rate unavailable.");
+                paths = live;
+            }
+            catch
+            {
+                Check(SetDisplayConfig((uint)originalPaths.Length, originalPaths, (uint)modes.Length, modes, 0x40 | commit));
+                throw;
+            }
+        }
+        else paths = originalPaths;
+        return string.Join("  /  ", paths.Where(t => t.SourceId == match.SourceId && t.SourceAdapter == match.SourceAdapter).Select(t => Name(t) + " " + Frequency(t).ToString("F1") + " Hz")) + " (max " + max + ")";
+    }
     public static string State()
     {
         var d = Settings(-1);

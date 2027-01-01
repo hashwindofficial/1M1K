@@ -30,7 +30,7 @@ static class Updates
 {
     const string Repo = "hashwindofficial/1M1K";
     const string Asset = "1M1K-Setup-win-x64.exe";
-    public static readonly Version Current = new("0.2.9");
+    public static readonly Version Current = new("0.2.10");
     public static async Task<(Version Version, string Url, string Digest)> Latest(HttpClient client)
     {
         client.DefaultRequestHeaders.UserAgent.ParseAdd("1M1K/" + Current);
@@ -196,7 +196,7 @@ class MainWindow : Form
     }
     public MainWindow()
     {
-        Text = "1M1K   /   0.2.9 Preview   ·   CS2Kitchen";
+        Text = "1M1K   /   0.2.10 Preview   ·   CS2Kitchen";
         ClientSize = new Size(506, 740); MinimumSize = new Size(506, 435);
         BackColor = Night; ForeColor = Color.WhiteSmoke; Font = new Font("Segoe UI", 10);
         Padding = new Padding(25, 19, 20, 12); Controls.Add(fields);
@@ -590,7 +590,9 @@ class MainWindow : Form
                 if (msg[0] == 5 && !started)
                 {
                     started = true;
-                    if (setup.NativeAlt)
+                    if (!setup.NativeAlt)
+                        Invoke((Action)(() => { if (!token.IsCancellationRequested) transition = CheckRefresh(setup.Model, token); }));
+                    else
                     {
                         Invoke((Action)(() => { if (!token.IsCancellationRequested) transition = EnableNative(); }));
                         async Task EnableNative()
@@ -649,13 +651,39 @@ class MainWindow : Form
                 try { await Task.Run(() => MonitorProbe.Scan(screen.Model, dest, screen.Current)); }
                 catch { result = "Could not restore via DDC. Use the monitor input button to select " + MonitorProbe.Label(screen.Current); }
             }
+            bool wasSharing = active;
             active = false; connection = null; session.Dispose(); session = null;
             if (paused || editing) Unregister();
             Ready(); status.Text = result;
             if (active == false && !receiver && fromTray && result == "Session ended." && !closing) WindowState = FormWindowState.Minimized;
             fromTray = false;
+            if (wasSharing && !closing && setup != null) _ = CheckAfterReturn(setup.Model);
             if (closing) Close();
             else if (retry && !paused && !editing) { await Task.Delay(400); if (!IsDisposed && !paused && !editing && !closing && session == null) _ = Connect(failure); }
+        }
+    }
+    async Task CheckAfterReturn(string model)
+    {
+        foreach (int delay in new[] { 900, 2000 })
+        {
+            await Task.Delay(delay);
+            if (IsDisposed || closing || active || editing || busy || setup?.Model != model || (!receiver && session != null)) return;
+            try { await Task.Run(() => DisplaySession.Boost(model)); }
+            catch (Exception) { if (delay == 2000 && !IsDisposed && !active && !editing) status.Text = "Check the shared display refresh rate in Windows."; }
+        }
+    }
+    async Task CheckRefresh(string model, CancellationToken token)
+    {
+        foreach (int delay in new[] { 550, 1500, 2500 })
+        {
+            try
+            {
+                await Task.Delay(delay, token);
+                var reading = await Task.Run(() => DisplaySession.Boost(model), token);
+                if (!token.IsCancellationRequested && receiver && active) status.Text = "Sharing input   /   " + reading;
+            }
+            catch (OperationCanceledException) { return; }
+            catch (Exception) { if (delay == 2500 && !token.IsCancellationRequested) status.Text = "Check the shared display refresh rate in Windows."; }
         }
     }
     async Task Switch()

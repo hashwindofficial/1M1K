@@ -13,6 +13,7 @@ class Checks
         Assert(delivered.Count == 3 && delivered[0].SequenceEqual(Input.Packet(2, 4, -1)) && delivered[1][0] == 3 && delivered[2].SequenceEqual(Input.Packet(2, -4, 1)));
         Array.Copy(burst, 41, bytes, 5, 4);
         Assert(Link.Dispatch(bytes, 9, delivered.Add) == 0 && delivered.Last().SequenceEqual(Input.Packet(3, 0, 1)));
+        Assert(DisplaySession.NeedsBoost(60, 240) && !DisplaySession.NeedsBoost(239.76, 240) && !DisplaySession.NeedsBoost(400, 240));
         var caps = "vcp(02 60(0F 11 12 13) 62)";
         Assert(MonitorProbe.Inputs(caps).SequenceEqual(new uint[] { 15, 17, 18, 19 }));
         Assert(MonitorProbe.Inputs("vcp(02 62)").Length == 0);
