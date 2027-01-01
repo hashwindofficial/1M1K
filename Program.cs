@@ -30,7 +30,7 @@ static class Updates
 {
     const string Repo = "hashwindofficial/1M1K";
     const string Asset = "1M1K-Setup-win-x64.exe";
-    public static readonly Version Current = new("0.2.7");
+    public static readonly Version Current = new("0.2.8");
     public static async Task<(Version Version, string Url, string Digest)> Latest(HttpClient client)
     {
         client.DefaultRequestHeaders.UserAgent.ParseAdd("1M1K/" + Current);
@@ -196,7 +196,7 @@ class MainWindow : Form
     }
     public MainWindow()
     {
-        Text = "1M1K   /   0.2.7 Preview   ·   CS2Kitchen";
+        Text = "1M1K   /   0.2.8 Preview   ·   CS2Kitchen";
         ClientSize = new Size(506, 740); MinimumSize = new Size(506, 435);
         BackColor = Night; ForeColor = Color.WhiteSmoke; Font = new Font("Segoe UI", 10);
         Padding = new Padding(25, 19, 20, 12); Controls.Add(fields);

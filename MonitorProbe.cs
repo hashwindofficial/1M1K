@@ -17,7 +17,7 @@ public class MonitorProbe
     {
         public override string ToString() => Model + "  ·  Active input: " + Label(Current);
     }
-    public static string Label(uint n) => n switch { 15 => "DisplayPort 1", 16 => "DisplayPort 2", 17 => "HDMI 1", 18 => "HDMI 2", _ => $"Source {n:X2}" };
+    public static string Label(uint n) => n switch { 15 => "DisplayPort 1", 16 => "DisplayPort 2", 17 => "HDMI 1", 18 => "HDMI 2", 19 => "HDMI 3", _ => $"Source {n:X2}" };
     internal static uint[] Inputs(string caps)
     {
         var raw = Regex.Match(caps, @"(?i)\b60\s*\(([a-f0-9\s]+)\)").Groups[1].Value;

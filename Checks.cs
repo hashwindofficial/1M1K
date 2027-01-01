@@ -5,6 +5,7 @@ class Checks
     public static async Task Run(int delayMs = 100)
     {
         void Assert(bool b) { if (!b) throw new Exception("check failed"); }
+        Assert(MonitorProbe.Label(0x13) == "HDMI 3");
         var caps = "vcp(02 60(0F 11 12 13) 62)";
         Assert(MonitorProbe.Inputs(caps).SequenceEqual(new uint[] { 15, 17, 18, 19 }));
         Assert(MonitorProbe.Inputs("vcp(02 62)").Length == 0);
