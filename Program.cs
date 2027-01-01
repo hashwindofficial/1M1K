@@ -30,7 +30,7 @@ static class Updates
 {
     const string Repo = "hashwindofficial/1M1K";
     const string Asset = "1M1K-Setup-win-x64.exe";
-    public static readonly Version Current = new("0.2.3");
+    public static readonly Version Current = new("0.2.4");
     public static async Task<(Version Version, string Url, string Digest)> Latest(HttpClient client)
     {
         client.DefaultRequestHeaders.UserAgent.ParseAdd("1M1K/" + Current);
@@ -72,8 +72,15 @@ static class Updates
 }
 class MainWindow : Form
 {
+    readonly NotifyIcon tray = new() { Text = "1M1K   |   Alt + X" };
+    void Reveal()
+    {
+        if (!Visible) Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+    }
     readonly ActionButton update = new();
-    bool updating;
+    bool updating, fromTray;
     bool CanUpdate => !active && !busy && !closing && request == null && (session == null || receiver);
     async Task UpdateApp()
     {
@@ -188,7 +195,7 @@ class MainWindow : Form
     }
     public MainWindow()
     {
-        Text = "1M1K   /   0.2.3 Preview   ·   CS2Kitchen";
+        Text = "1M1K   /   0.2.4 Preview   ·   CS2Kitchen";
         ClientSize = new Size(506, 740); MinimumSize = new Size(506, 435);
         BackColor = Night; ForeColor = Color.WhiteSmoke; Font = new Font("Segoe UI", 10);
         Padding = new Padding(25, 19, 20, 12); Controls.Add(fields);
@@ -301,6 +308,21 @@ class MainWindow : Form
             paused = false; await Connect();
         };
         stop.Click += (_, _) => { paused = receiver && !active && request == null; End(); };
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Open 1M1K", null, (_, _) => Reveal());
+        menu.Items.Add("Exit", null, (_, _) => Close());
+        tray.ContextMenuStrip = menu;
+        tray.Icon = Icon;
+        tray.DoubleClick += (_, _) => Reveal();
+        Shown += (_, _) => tray.Visible = true;
+        Resize += (_, _) =>
+        {
+            if (WindowState == FormWindowState.Minimized && !closing && tray.Visible)
+            {
+                if (controlling) End();
+                Hide();
+            }
+        };
         Deactivate += (_, _) => { if (controlling) End(); };
         Shown += async (_, _) =>
         {
@@ -308,7 +330,7 @@ class MainWindow : Form
             if (!closing && setup?.Name != null && ((receiver && setup.Alt != null) || (monitor.SelectedItem != null && source.SelectedItem != null && mainPort.SelectedItem != null))) await Dashboard();
         };
         FormClosing += (_, e) => { if (session != null || busy) { closing = true; e.Cancel = true; End(); } };
-        FormClosed += (_, _) => { Unregister(); MonitorProbe.Release(); identity.Dispose(); };
+        FormClosed += (_, _) => { tray.Visible = false; tray.Dispose(); menu.Dispose(); Unregister(); MonitorProbe.Release(); identity.Dispose(); };
         Ready();
     }
     void Unregister() { if (registered) Input.UnregisterHotKey(Handle, 1); registered = false; }
@@ -493,8 +515,7 @@ class MainWindow : Form
                     request = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     Ready();
                     Tick(); status.Text = "Accept only if both codes match. This grants keyboard and mouse access until you forget this PC.";
-                    if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-                    Activate();
+                    Reveal();
                     using var wait = CancellationTokenSource.CreateLinkedTokenSource(token, approval.Token);
                     if (!await request.Task.WaitAsync(wait.Token)) throw new IOException("Request declined.");
                 }
@@ -557,6 +578,8 @@ class MainWindow : Form
             active = false; connection = null; session.Dispose(); session = null;
             if (paused || editing) Unregister();
             Ready(); status.Text = result;
+            if (active == false && !receiver && fromTray && result == "Session ended." && !closing) WindowState = FormWindowState.Minimized;
+            fromTray = false;
             if (closing) Close();
             else if (retry && !paused && !editing) { await Task.Delay(400); if (!IsDisposed && !paused && !editing && !closing && session == null) _ = Connect(failure); }
         }
@@ -570,7 +593,7 @@ class MainWindow : Form
             await Task.Run(() => MonitorProbe.Scan(screen.Model, screen.Current, dest));
             active = true;
             if (session.IsCancellationRequested) return;
-            Activate(); if (Form.ActiveForm != this || !Input.Capture(Handle, true)) throw new IOException("Cannot capture input.");
+            Reveal(); if (Form.ActiveForm != this || !Input.Capture(Handle, true)) throw new IOException("Cannot capture input.");
             controlling = true; Ready(); saved = Cursor.Position;
             Cursor.Clip = new Rectangle(PointToScreen(new Point(8, 8)), new Size(1, 1)); Cursor.Hide();
             connection.Send(Input.Packet(5, 0, 0)); status.Text = "SHARING INPUT   /   Alt+X or Escape returns. Losing focus stops sharing.";
@@ -580,7 +603,7 @@ class MainWindow : Form
     }
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == 0x312 && registered) { if (session != null) { paused = receiver && !active; End(); } else if (!receiver && trusted != null) _ = Connect(); }
+        if (m.Msg == 0x312 && registered) { if (session != null) { paused = receiver && !active; End(); } else if (!receiver && trusted != null) { fromTray = !Visible; Reveal(); _ = Connect(); } }
         if (m.Msg == 0xff && controlling && m.WParam == IntPtr.Zero) router.Read(m.LParam, connection!.Send, End);
         base.WndProc(ref m);
     }
