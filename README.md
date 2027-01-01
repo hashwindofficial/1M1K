@@ -37,4 +37,4 @@ The repository allowlist intentionally excludes builds, traces, keys, settings a
 
 ## Installer
 
-Download [Setup for Windows 11 x64](https://github.com/hashwindofficial/1M1K/releases/download/v0.1.0-preview/1M1K-Setup-win-x64.exe) on both PCs, or use the standalone executable from [Releases](https://github.com/hashwindofficial/1M1K/releases). Both builds are unsigned previews. The installer includes the runtime and pairing guide. To rebuild, place Setup.iss and README.md beside the published OneMouse.exe and compile Setup.iss with Inno Setup 6.
+Download [Setup for Windows 11 x64](https://github.com/hashwindofficial/1M1K/releases/download/v0.1.1-preview/1M1K-Setup-win-x64.exe) on both PCs, or use the standalone executable from [Releases](https://github.com/hashwindofficial/1M1K/releases). Both builds are unsigned previews. The installer includes the runtime and pairing guide. To rebuild, place Setup.iss and README.md beside the published OneMouse.exe and compile Setup.iss with Inno Setup 6.
