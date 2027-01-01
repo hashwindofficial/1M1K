@@ -1,0 +1,62 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+public class MonitorProbe
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Physical { public IntPtr handle; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string name; }
+    delegate bool Callback(IntPtr m, IntPtr dc, IntPtr rect, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr r, Callback cb, IntPtr d);
+    [DllImport("dxva2.dll")] static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr h, out uint n);
+    [DllImport("dxva2.dll")] static extern bool GetPhysicalMonitorsFromHMONITOR(IntPtr h, uint n, [Out] Physical[] p);
+    [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitors(uint n, Physical[] p);
+    [DllImport("dxva2.dll")] static extern bool GetCapabilitiesStringLength(IntPtr h, out uint n);
+    [DllImport("dxva2.dll", CharSet = CharSet.Ansi)] static extern bool CapabilitiesRequestAndCapabilitiesReply(IntPtr h, System.Text.StringBuilder s, uint n);
+    [DllImport("dxva2.dll", SetLastError = true)] static extern bool GetVCPFeatureAndVCPFeatureReply(IntPtr h, byte code, out uint type, out uint value, out uint max);
+    [DllImport("dxva2.dll")] static extern bool SetVCPFeature(IntPtr h, byte code, uint value);
+    public record ScreenInfo(string Model, uint Current, uint[] Sources)
+    {
+        public override string ToString() => Model + "  /  " + Label(Current);
+    }
+    public static string Label(uint n) => n switch { 15 => "DisplayPort 1", 16 => "DisplayPort 2", 17 => "HDMI 1", 18 => "HDMI 2", _ => $"Source {n:X2}" };
+    public static List<ScreenInfo> Scan(string? target = null, uint? expected = null, uint? next = null)
+    {
+        var result = new List<ScreenInfo>();
+        var handles = new List<IntPtr>();
+        var sets = new List<Physical[]>();
+        try
+        {
+            bool ok = EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, dc, r, d) =>
+            {
+                if (!GetNumberOfPhysicalMonitorsFromHMONITOR(m, out uint n) || n == 0) return true;
+                var ps = new Physical[n]; if (!GetPhysicalMonitorsFromHMONITOR(m, n, ps)) return true;
+                sets.Add(ps);
+                foreach (var p in ps)
+                {
+                    if (!GetVCPFeatureAndVCPFeatureReply(p.handle, 0x60, out _, out uint v, out _)) continue;
+                    if (!GetCapabilitiesStringLength(p.handle, out uint size) || size == 0 || size > 65535) continue;
+                    var s = new System.Text.StringBuilder((int)size);
+                    if (!CapabilitiesRequestAndCapabilitiesReply(p.handle, s, size)) continue;
+                    string caps = s.ToString();
+                    string model = Regex.Match(caps, @"(?i)model\(([^)]+)\)").Groups[1].Value.Trim();
+                    var raw = Regex.Match(caps, @"(?i)60\s*\(([a-f0-9\s]+)\)").Groups[1].Value;
+                    uint[] ids = Regex.Matches(raw, @"(?i)[a-f0-9]{2}").Select(x => Convert.ToUInt32(x.Value, 16)).Distinct().ToArray();
+                    if (model.Length == 0 || ids.Length < 2 || !ids.Contains(v)) continue;
+                    result.Add(new(model, v, ids)); handles.Add(p.handle);
+                }
+                return true;
+            }, IntPtr.Zero);
+            if (!ok) throw new IOException("Monitor scan failed.");
+            if (target != null)
+            {
+                var matches = result.Where(x => x.Model == target).ToList();
+                if (matches.Count != 1) throw new IOException("Select a uniquely identifiable shared display.");
+                var item = matches[0];
+                if (item.Current == next) return result;
+                if (item.Current != expected || next == null || !item.Sources.Contains(next.Value)) throw new IOException("Source changed. Rescan before switching.");
+                if (!SetVCPFeature(handles[result.IndexOf(item)], 0x60, next.Value)) throw new IOException("Display declined the input change.");
+            }
+            return result;
+        }
+        finally { foreach (var ps in sets) DestroyPhysicalMonitors((uint)ps.Length, ps); }
+    }
+}

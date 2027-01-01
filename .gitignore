@@ -1,0 +1,9 @@
+*
+!.gitignore
+!README.md
+!OneMouse.csproj
+!Program.cs
+!MonitorProbe.cs
+!Link.cs
+!Input.cs
+!Checks.cs
