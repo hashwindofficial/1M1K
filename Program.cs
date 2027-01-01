@@ -15,7 +15,7 @@ class MainWindow : Form
     readonly TextBox nickname = new() { MaxLength = 24 };
     readonly Button edit = new(), forget = new(), find = new();
     readonly CheckBox startup = new() { Text = "Open 1M1K at sign-in", Height = 32 };
-    readonly Label digits = new() { TextAlign = ContentAlignment.MiddleCenter, BackColor = Slate, ForeColor = Mint, Font = new Font("Segoe UI", 23, FontStyle.Bold) };
+    readonly Label digits = new() { TextAlign = ContentAlignment.MiddleCenter, BackColor = Slate, ForeColor = Apricot, Font = new Font("Consolas", 30, FontStyle.Bold) };
     readonly Label headline = new(), summary = new(), intro = new();
     readonly FlowLayoutPanel configPage = Stack(), pairPage = Stack();
     static FlowLayoutPanel Stack() => new() { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty };
@@ -24,10 +24,10 @@ class MainWindow : Form
     static string TrustFile => Path.Combine(Pairing.Folder, "pair.json");
     bool editing = true, paused;
     TaskCompletionSource<bool>? request;
-    static readonly Color Mint = Color.FromArgb(102, 235, 192), Night = Color.FromArgb(16, 19, 25), Slate = Color.FromArgb(39, 45, 56);
+    static readonly Color Apricot = Color.FromArgb(255, 183, 114), Night = Color.FromArgb(23, 22, 21), Slate = Color.FromArgb(51, 47, 44);
 
     readonly Button start = new() { Text = "Connect" }, stop = new() { Text = "Stop" }, scan = new() { Text = "Scan displays" };
-    readonly Label status = new() { AutoSize = false, Height = 84, ForeColor = Color.Aquamarine };
+    readonly Label status = new() { AutoSize = false, Height = 84, ForeColor = Color.FromArgb(224, 212, 200) };
     readonly X509Certificate2 identity = Pairing.LocalIdentity();
     readonly Input router = new();
     readonly FlowLayoutPanel fields = new() { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
@@ -41,6 +41,7 @@ class MainWindow : Form
     [STAThread]
     static void Main(string[] args)
     {
+        if (args.Contains("--check-delay")) { Checks.Run(65000).GetAwaiter().GetResult(); return; }
         if (args.Contains("--check")) { Checks.Run().GetAwaiter().GetResult(); return; }
         ApplicationConfiguration.Initialize();
         if (args.Contains("--check-display"))
@@ -68,8 +69,8 @@ class MainWindow : Form
     }
     public MainWindow()
     {
-        Text = "1M1K   /   0.2 Preview";
-        ClientSize = new Size(506, 690); MinimumSize = new Size(490, 425);
+        Text = "1M1K   /   0.2.1 Preview";
+        ClientSize = new Size(506, 740); MinimumSize = new Size(506, 435);
         BackColor = Night; ForeColor = Color.WhiteSmoke; Font = new Font("Segoe UI", 10);
         Padding = new Padding(25, 19, 20, 12); Controls.Add(fields);
         void Row(Control parent, Control item, int height, int width = 432)
@@ -78,19 +79,37 @@ class MainWindow : Form
         }
         void Caption(Control panel, string text, Control control)
         {
-            Row(panel, new Label { Text = text, ForeColor = Color.LightSteelBlue, TextAlign = ContentAlignment.BottomLeft }, 24);
+            Row(panel, new Label { Text = text, ForeColor = Color.FromArgb(215, 203, 190), TextAlign = ContentAlignment.BottomLeft }, 24);
             control.BackColor = Slate; control.ForeColor = Color.White;
             if (control is ComboBox combo) combo.FlatStyle = FlatStyle.Flat;
             control.Font = new Font("Segoe UI", 11); Row(panel, control, 34);
         }
         void Style(Button b, string title, bool primary = false)
         {
+            b.Cursor = Cursors.Hand;
+            b.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(255, 205, 158) : Color.FromArgb(73, 64, 57);
+            b.FlatAppearance.MouseDownBackColor = primary ? Color.SandyBrown : Color.FromArgb(86, 70, 55);
             b.Text = title; b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0;
-            b.BackColor = primary ? Mint : Slate; b.ForeColor = primary ? Night : Color.WhiteSmoke; b.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+            b.BackColor = primary ? Apricot : Slate; b.ForeColor = primary ? Night : Color.WhiteSmoke; b.Font = new Font("Segoe UI", 10, FontStyle.Bold);
         }
-        Row(fields, new Label { Text = "1M1K     /     LOCAL SWITCH", ForeColor = Mint, Font = new Font("Segoe UI", 9, FontStyle.Bold) }, 21);
-        headline.Font = new Font("Segoe UI", 20, FontStyle.Bold); Row(fields, headline, 45);
-        summary.ForeColor = Color.LightSteelBlue; Row(fields, summary, 46);
+        var banner = new Panel();
+        banner.Paint += (_, e) =>
+        {
+            using var gradient = new System.Drawing.Drawing2D.LinearGradientBrush(banner.ClientRectangle, Color.FromArgb(250, 229, 205), Apricot, 12f);
+            e.Graphics.FillRectangle(gradient, banner.ClientRectangle);
+            using var logo = new Font("Bahnschrift Condensed", 22, FontStyle.Bold);
+            using var legend = new Font("Segoe UI", 9, FontStyle.Bold);
+            var bounds = Rectangle.Inflate(banner.ClientRectangle, -16, 0);
+            TextRenderer.DrawText(e.Graphics, "1M1K", logo, bounds, Night, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+            TextRenderer.DrawText(e.Graphics, "SWITCH     ALT  +  X", legend, bounds, Night, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+        };
+        Row(fields, banner, 60);
+        headline.Font = new Font("Segoe UI Semibold", 18); headline.TextAlign = ContentAlignment.MiddleLeft; Row(fields, headline, 44);
+        summary.ForeColor = Color.FromArgb(215, 203, 190); Row(fields, summary, 42);
+        status.Padding = new Padding(12, 8, 12, 6);
+        status.BackColor = Color.FromArgb(36, 33, 30);
+        status.TextAlign = ContentAlignment.MiddleLeft;
+        nickname.BorderStyle = BorderStyle.FixedSingle;
         fields.Controls.Add(configPage);
         Caption(configPage, "Device name", nickname);
         Caption(configPage, "This PC", role);
@@ -102,7 +121,7 @@ class MainWindow : Form
         Style(scan, "Rescan"); Style(save, "Save & continue", true);
         Row(configActions, scan, 42, 124); Row(configActions, save, 42, 300);
         fields.Controls.Add(pairPage);
-        intro.Font = new Font("Segoe UI", 12, FontStyle.Bold); Row(pairPage, intro, 36); Row(pairPage, digits, 58);
+        intro.ForeColor = Apricot; intro.Font = new Font("Segoe UI Semibold", 11); Row(pairPage, intro, 36); Row(pairPage, digits, 78);
         nearby.Font = new Font("Segoe UI", 12); nearby.FlatStyle = FlatStyle.Flat; nearby.BackColor = Slate; nearby.ForeColor = Color.White;
         Row(pairPage, nearby, 38);
         Style(find, "Refresh nearby PCs"); Row(pairPage, find, 36);
@@ -110,7 +129,7 @@ class MainWindow : Form
         Style(stop, "Cancel"); Row(pairPage, stop, 40);
         Style(edit, "Edit setup"); Row(pairPage, edit, 38);
         Style(forget, "Forget device"); forget.ForeColor = Color.LightSalmon; Row(pairPage, forget, 38);
-        Row(fields, status, 92);
+        Row(fields, status, 76);
         try
         {
             if (File.Exists(Config)) setup = JsonSerializer.Deserialize<Setup>(File.ReadAllText(Config));
@@ -235,21 +254,21 @@ class MainWindow : Form
         digits.Visible = digits.Text.Length > 0;
         if (WindowState == FormWindowState.Normal)
         {
-            int target = editing ? 690 : digits.Text.Length > 0 ? 525 : receiver && session != null && trusted == null ? 395 : !receiver && trusted == null ? 520 : 460;
+            int target = editing ? 740 : digits.Text.Length > 0 ? 540 : receiver && session != null && trusted == null ? 445 : !receiver && trusted == null ? 550 : 505;
             ClientSize = new Size(ClientSize.Width, Math.Min(Screen.FromControl(this).WorkingArea.Height - 60, target * DeviceDpi / 96));
         }
         configPage.Visible = editing; pairPage.Visible = !editing;
         configPage.Enabled = idle;
-        headline.Text = editing ? "Set up this PC" : active ? "Sharing input" : request != null ? "Check the code" : receiver ? "Alt PC" : "Main PC";
+        headline.Text = editing ? "Set up this PC" : active ? "Sharing input" : digits.Text.Length > 0 ? (receiver ? "Do the codes match?" : "Approve on Alt PC") : receiver ? "Alt PC" : "Main PC";
         summary.Text = editing ? "Choose the monitor both PCs share. Confirm which cable belongs to each PC." : $"{setup?.Name}   /   {setup?.Model}   /   {MonitorProbe.Label(receiver ? setup!.Alt!.Value : setup!.Main!.Value)}";
         intro.Text = trusted != null ? "Paired with " + trusted.Name : receiver ? (session == null ? "Discovery stopped" : "Visible to nearby Main PCs") : "Nearby Alt PCs";
         nearby.Visible = find.Visible = !receiver && trusted == null && session == null;
         find.Enabled = nearby.Enabled = idle;
         start.Visible = idle || request != null;
-        start.Text = request != null ? "Accept this PC" : receiver ? "Allow connections" : trusted == null ? "Connect" : "Switch    Alt + X";
+        start.Text = request != null ? "Accept matching code" : receiver ? "Allow connections" : trusted == null ? "Connect" : "Switch    Alt + X";
         start.Enabled = request != null || idle && (receiver || trusted != null || nearby.Items.Count > 0);
         stop.Visible = session != null; stop.Text = request != null ? "Decline" : active ? "Return to Main" : "Stop";
-        edit.Enabled = !busy && !active && request == null;
+        edit.Visible = !digits.Visible; edit.Enabled = !busy && !active && request == null;
         forget.Visible = trusted != null && !active;
         if (editing && idle) status.Text = "The current input is detected automatically. On Alt, Main can be left blank.";
     }
@@ -272,7 +291,7 @@ class MainWindow : Form
         if (controlling) { controlling = false; Input.Capture(Handle, false); Cursor.Clip = Rectangle.Empty; Cursor.Show(); Cursor.Position = saved; }
         request?.TrySetResult(false); router.Release(); session?.Cancel(); connection?.Dispose();
     }
-    async Task Connect()
+    async Task Connect(string? notice = null)
     {
         if (editing || busy || session != null || !Register()) return;
         var local = Lan.List().FirstOrDefault();
@@ -288,13 +307,17 @@ class MainWindow : Form
         var savedPeer = trusted;
         session = new(); Ready(); string result = "Stopped. Reconnect when ready.";
         bool retry = false;
+        string? failure = null;
+        string stage = "Network connection";
+        using var approval = new CancellationTokenSource();
+        using var countdown = new System.Windows.Forms.Timer { Interval = 1000 };
         try
         {
             var token = session.Token;
             TcpClient tcp;
             if (receiver)
             {
-                status.Text = trusted == null ? "Waiting for a request. Only accept a code you see on your Main PC." : "Ready. Only your paired Main PC can switch here.";
+                status.Text = notice ?? (trusted == null ? "Waiting for a request. Only accept a code you see on your Main PC." : "Ready. Only your paired Main PC can switch here.");
                 tcp = await Pairing.Accept(local, setup!.Name!, Pairing.Id(identity), token);
             }
             else
@@ -309,30 +332,50 @@ class MainWindow : Form
             retry = receiver;
             session.CancelAfter(12000);
             using var link = new Link(tcp, savedPeer?.Id ?? (receiver ? null : chosen?.Id));
+            stage = "Secure connection";
             await link.Authenticate(receiver, identity, token);
+            stage = "Device verification";
             var remote = await link.Identify(receiver, setup!.Name!, savedPeer?.Id, token);
             if (!receiver && savedPeer == null && remote.Name != chosen?.Name) throw new IOException("Device name changed. Refresh nearby PCs.");
+            stage = "Monitor check";
             await link.CheckMonitor(setup.Model, dest, token);
             if (savedPeer == null)
             {
-                session.CancelAfter(60000);
+                stage = "Approval";
+                session.CancelAfter(Timeout.Infinite);
+                var remaining = TimeSpan.FromMinutes(5);
+                var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                approval.CancelAfter(remaining);
+                void Tick()
+                {
+                    var seconds = Math.Max(0, (int)Math.Ceiling((remaining - elapsed.Elapsed).TotalSeconds));
+                    intro.Text = $"{seconds / 60}:{seconds % 60:00} remaining   /   {remote.Name}";
+                }
+                countdown.Tick += (_, _) => Tick();
+                countdown.Start();
                 digits.Text = remote.Digits.Insert(3, "   ");
                 Ready();
-                intro.Text = remote.Name;
+                Tick();
                 if (receiver)
                 {
                     request = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     Ready();
-                    intro.Text = remote.Name; status.Text = "Accept only if both codes match. This grants keyboard and mouse access until you forget this PC.";
+                    Tick(); status.Text = "Accept only if both codes match. This grants keyboard and mouse access until you forget this PC.";
+                    if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
                     Activate();
-                    if (!await request.Task.WaitAsync(token)) throw new IOException("Request declined.");
+                    using var wait = CancellationTokenSource.CreateLinkedTokenSource(token, approval.Token);
+                    if (!await request.Task.WaitAsync(wait.Token)) throw new IOException("Request declined.");
                 }
                 else
                 {
                     status.Text = "Check this code on Alt, then click Accept there. Stop if different.";
                 }
             }
-            await link.Confirm(true, token);
+            using var confirm = CancellationTokenSource.CreateLinkedTokenSource(token, approval.Token);
+            await link.Confirm(true, confirm.Token);
+            countdown.Stop();
+            approval.CancelAfter(Timeout.Infinite);
+            stage = "Session";
             token.ThrowIfCancellationRequested();
             if (savedPeer == null)
             {
@@ -360,11 +403,18 @@ class MainWindow : Form
         }
         catch (Exception e)
         {
-            if (!paused) result = session.IsCancellationRequested ? "Session ended." : e is System.Security.Authentication.AuthenticationException ? "Device verification failed. Check the pairing on both PCs." : e.Message;
+            if (!paused) result = session.IsCancellationRequested
+                ? (stage == "Approval" || stage == "Session" ? "Session ended." : stage + " stopped or timed out. Retry on Main.")
+                : approval.IsCancellationRequested ? "Approval expired after five minutes. Click Connect on Main to retry."
+                : e is System.Security.Authentication.AuthenticationException && stage == "Secure connection" ? "Secure connection failed. Check device identity and refresh nearby PCs."
+                : e is System.Security.Authentication.AuthenticationException && !e.Message.StartsWith("Pairing differs") ? stage + " failed. Check the paired device on both PCs."
+                : e is EndOfStreamException ? stage + " ended on the other PC. Retry on Main."
+                : e.Message;
+            if (receiver && !paused && !session.IsCancellationRequested) failure = result;
         }
         finally
         {
-            digits.Text = ""; request = null;
+            countdown.Stop(); digits.Text = ""; request = null;
             End(); while (busy) await Task.Delay(50);
             if (active && !receiver && screen != null)
             {
@@ -376,7 +426,7 @@ class MainWindow : Form
             if (paused || editing) Unregister();
             Ready(); status.Text = result;
             if (closing) Close();
-            else if (retry && !paused && !editing) { await Task.Delay(400); if (!IsDisposed && !paused && !editing && !closing && session == null) _ = Connect(); }
+            else if (retry && !paused && !editing) { await Task.Delay(400); if (!IsDisposed && !paused && !editing && !closing && session == null) _ = Connect(failure); }
         }
     }
     async Task Switch()

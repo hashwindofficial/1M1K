@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 class Checks
 {
-    public static async Task Run()
+    public static async Task Run(int delayMs = 100)
     {
         void Assert(bool b) { if (!b) throw new Exception("check failed"); }
         var caps = "vcp(02 60(0F 11 12 13) 62)";
@@ -29,7 +29,7 @@ class Checks
         }
         foreach (bool known in new[] { false, true })
         {
-            using var timeout = new CancellationTokenSource(9000);
+            using var timeout = new CancellationTokenSource(9000 + delayMs);
             using var l = new TcpListener(IPAddress.Loopback, 0); l.Start();
             using var client = new TcpClient(); await client.ConnectAsync((IPEndPoint)l.LocalEndpoint);
             using var server = await l.AcceptTcpClientAsync();
@@ -38,7 +38,9 @@ class Checks
             var names = await Task.WhenAll(a.Identify(false, "Main", known ? Pairing.Id(two) : null, timeout.Token), b.Identify(true, "Alt", known ? Pairing.Id(one) : null, timeout.Token));
             Assert(names[0].Name == "Alt" && names[0].Digits == names[1].Digits && names[0].Digits.Length == (known ? 0 : 6));
             await Task.WhenAll(a.CheckMonitor("Test", 17, timeout.Token), b.CheckMonitor("Test", 17, timeout.Token));
-            await Task.WhenAll(a.Confirm(true, timeout.Token), b.Confirm(true, timeout.Token));
+            var pending = a.Confirm(true, timeout.Token);
+            if (!known) { await Task.Delay(delayMs, timeout.Token); Assert(!pending.IsCompleted); }
+            await Task.WhenAll(pending, b.Confirm(true, timeout.Token));
             var packet = Input.Packet(2, 5, -8); bool read = false;
             var receive = b.Pump(m => { read = m.SequenceEqual(packet); timeout.Cancel(); }, timeout.Token);
             var send = a.Pump(_ => throw new Exception(), timeout.Token);

@@ -1,7 +1,7 @@
 [Setup]
 AppId=OneMouseOneKeyboard.Preview
 AppName=1M1K
-AppVersion=0.2.0
+AppVersion=0.2.1
 AppPublisher=hashwindofficial
 AppPublisherURL=https://github.com/hashwindofficial/1M1K
 DefaultDirName={localappdata}\Programs\1M1K

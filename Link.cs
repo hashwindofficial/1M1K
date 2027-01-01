@@ -55,12 +55,14 @@ sealed class Link : IDisposable
         {
             ServerCertificate = self,
             ClientCertificateRequired = true,
+            AllowTlsResume = false,
             EnabledSslProtocols = SslProtocols.Tls13
         }, limit.Token);
         else await stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
         {
             TargetHost = "1M1K",
             ClientCertificates = new X509CertificateCollection { self },
+            AllowTlsResume = false,
             EnabledSslProtocols = SslProtocols.Tls13
         }, limit.Token);
         if (!stream.IsMutuallyAuthenticated) throw new AuthenticationException();
